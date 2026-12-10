@@ -136,6 +136,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4546697730940662}
+  - component: {fileID: -1602590740269531269}
   m_Layer: 0
   m_Name: Door_V1
   m_TagString: Untagged
@@ -160,6 +161,23 @@ Transform:
   - {fileID: 4425767557815347255}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &-1602590740269531269
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1119892339220620}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd88dbe337778644385b31241502b2f3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  doorHinge: {fileID: 0}
+  requiresKey: 0
+  interactDistance: 2
+  openAngle: 90
+  openSpeed: 60
 --- !u!1 &1733732836752854
 GameObject:
   m_ObjectHideFlags: 0
