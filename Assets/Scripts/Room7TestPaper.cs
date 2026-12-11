@@ -18,7 +18,6 @@ public class Room7TestPaper : MonoBehaviour
     [Header("Test settings")]
     [SerializeField] private float interactDistance = 2f;
     [SerializeField, Min(1f)] private float testSeconds = 60f;
-    [SerializeField, Min(2)] private int chairCount = 2;
     [SerializeField] private UnityEvent onPassed;
 
     private const float StickMoveThreshold = 0.55f;
@@ -28,12 +27,20 @@ public class Room7TestPaper : MonoBehaviour
     {
         "Which student was marked absent?",
         "How many chairs are in the classroom?",
-        "What fruit was left to rot on the teacher's desk?",
+        "Which item was next to the attendance sheet on the teacher's desk?",
         "What colour was the noise outside your window before you were born?"
     };
 
-    private string[][] choices;
-    private int[] correctAnswers;
+    private readonly string[][] choices =
+    {
+        new[] { "Ellis", "Mara", "Noah", "Ivy" },
+        new[] { "10", "12", "11", "13" },
+        new[] { "A broken plate", "An intact plate", "A mug", "A damaged can" },
+        new[] { "Yellow", "Blue" }
+    };
+
+    private readonly int[] correctAnswers = { 1, 2, 0, 1 };
+
     private int questionIndex;
     private int selectedAnswer;
     private int score;
@@ -83,22 +90,6 @@ public class Room7TestPaper : MonoBehaviour
 
     private void OpenTest()
     {
-        choices = new[]
-        {
-            new[] { "Ellis", "Mara", "Noah", "Ivy" },
-            new[]
-            {
-                (chairCount - 1).ToString(),
-                (chairCount + 1).ToString(),
-                chairCount.ToString(),
-                (chairCount + 2).ToString()
-            },
-            new[] { "Apple", "Pear", "Peach", "Plum" },
-            new[] { "Yellow", "Blue" }
-        };
-
-        correctAnswers = new[] { 1, 2, 0, Random.Range(0, 2) };
-
         questionIndex = 0;
         score = 0;
         isOpen = true;
