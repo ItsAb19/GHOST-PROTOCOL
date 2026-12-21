@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -16,16 +15,18 @@ public class StockroomHunt : MonoBehaviour
     public Transform[] kits;
     public Transform aisles;
     public Transform shelves;
-    public float chaseSpeed = 2.3f;
+    public float chaseSpeed = 3.8f;
+    public float speedPerKit = 0.4f;
+    public float chargeBonus = 1.6f;
 
     private BoxCollider room;
     private Vector3 spawn;
     private Quaternion spawnRotation;
     private Bounds[] obstacles;
     private Vector3[] nodes;
-    private List<int>[] neighbours;
-    private bool[] visited;
-    private readonly Queue<int> frontier = new Queue<int>();
+    private float[,] routeLengths;
+    private float[] approachCosts;
+    private bool charging;
     private PlayableGraph graph;
     private AnimationClipPlayable stride;
     private Vector3 destination;
@@ -99,22 +100,24 @@ public class StockroomHunt : MonoBehaviour
             if (stride.GetTime() >= run.length)
                 stride.SetTime(stride.GetTime() % run.length);
 
-            if (Time.time >= repathAt)
+            if (Time.time >= repathAt || (destination - monster.position).sqrMagnitude < 0.01f)
             {
                 destination = NextTurn(target);
-                repathAt = Time.time + 0.1f;
+                repathAt = Time.time + 0.065f;
             }
 
             Vector3 heading = destination - monster.position;
             if (heading.sqrMagnitude > 0.0001f)
             {
                 monster.rotation = Quaternion.RotateTowards(monster.rotation,
-                    Quaternion.LookRotation(heading), 540f * Time.deltaTime);
+                    Quaternion.LookRotation(heading), 720f * Time.deltaTime);
+                float speed = chaseSpeed + collected * speedPerKit + (charging ? chargeBonus : 0f);
+                stride.SetSpeed(speed / chaseSpeed);
                 monster.position = Vector3.MoveTowards(monster.position, destination,
-                    (chaseSpeed + collected * 0.2f) * Time.deltaTime);
+                    speed * Time.deltaTime);
             }
 
-            if ((monster.position - target).sqrMagnitude < 0.95f * 0.95f && Clear(monster.position, target))
+            if ((monster.position - target).sqrMagnitude < 1.1f * 1.1f && Clear(monster.position, target))
             {
                 ResetHunt();
                 player.enabled = false;
@@ -183,25 +186,28 @@ public class StockroomHunt : MonoBehaviour
         for (int i = 0; i < racks.Length; i++)
         {
             obstacles[i] = racks[i].bounds;
-            // Reserve shoulder clearance on either side of the path.
-            obstacles[i].Expand(new Vector3(0.72f, 1f, 0.72f));
+            // Keep the corners reachable even when the player's capsule hugs a rack.
+            obstacles[i].Expand(new Vector3(0.58f, 1f, 0.58f));
         }
 
         nodes = new Vector3[aisles.childCount];
-        neighbours = new List<int>[nodes.Length];
-        visited = new bool[nodes.Length];
+        routeLengths = new float[nodes.Length, nodes.Length];
+        approachCosts = new float[nodes.Length];
         for (int i = 0; i < nodes.Length; i++)
         {
             nodes[i] = aisles.GetChild(i).position;
-            neighbours[i] = new List<int>();
             for (int j = 0; j < i; j++)
             {
-                if (!Clear(nodes[i], nodes[j]))
-                    continue;
-                neighbours[i].Add(j);
-                neighbours[j].Add(i);
+                routeLengths[i, j] = routeLengths[j, i] = Clear(nodes[i], nodes[j])
+                    ? Vector3.Distance(nodes[i], nodes[j]) : float.PositiveInfinity;
             }
         }
+
+        // Static racks allow us to compute shortest distances once for every pair of turns.
+        for (int k = 0; k < nodes.Length; k++)
+            for (int i = 0; i < nodes.Length; i++)
+                for (int j = 0; j < nodes.Length; j++)
+                    routeLengths[i, j] = Mathf.Min(routeLengths[i, j], routeLengths[i, k] + routeLengths[k, j]);
     }
 
     bool Clear(Vector3 from, Vector3 to)
@@ -217,33 +223,36 @@ public class StockroomHunt : MonoBehaviour
         return true;
     }
 
-    // Search back from all visible approaches to the player, then cut clear corners.
     Vector3 NextTurn(Vector3 target)
     {
-        if (Clear(monster.position, target))
+        Vector3 from = monster.position;
+        charging = Clear(from, target);
+        if (charging)
             return target;
 
-        frontier.Clear();
+        // Include the distance from each end of the route to the nearest clear aisle.
+        for (int i = 0; i < nodes.Length; i++)
+            approachCosts[i] = Clear(nodes[i], target)
+                ? Vector3.Distance(nodes[i], target) : float.PositiveInfinity;
+
+        float best = float.PositiveInfinity;
+        Vector3 turn = from;
         for (int i = 0; i < nodes.Length; i++)
         {
-            visited[i] = Clear(nodes[i], target);
-            if (visited[i])
-                frontier.Enqueue(i);
-        }
+            float firstLeg = Vector3.Distance(from, nodes[i]);
+            if (firstLeg < 0.01f || firstLeg >= best || !Clear(from, nodes[i]))
+                continue;
 
-        while (frontier.Count > 0)
-        {
-            int i = frontier.Dequeue();
-            if (Clear(monster.position, nodes[i]))
-                return nodes[i];
-            foreach (int j in neighbours[i])
+            for (int j = 0; j < nodes.Length; j++)
             {
-                if (visited[j])
-                    continue;
-                visited[j] = true;
-                frontier.Enqueue(j);
+                float cost = firstLeg + routeLengths[i, j] + approachCosts[j];
+                if (cost < best)
+                {
+                    best = cost;
+                    turn = nodes[i];
+                }
             }
         }
-        return monster.position;
+        return turn;
     }
 }
