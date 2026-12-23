@@ -4284,8 +4284,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 47862266fbcb49cebcc7565286ffac44, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   report: {fileID: 55907033}
   orderly: {fileID: 1737449380}
   bodies:
@@ -4293,6 +4293,8 @@ MonoBehaviour:
   - {fileID: 359288770}
   - {fileID: 1811682703}
   warningLight: {fileID: 336051923}
+  snap: {fileID: 8300000, guid: c97c79405f94bec49980be79d4a4a07f, type: 3}
+  attackSound: {fileID: 8300000, guid: 92ce1e2480ca4e009f420e78b500bd70, type: 3}
   onIdentified:
     m_PersistentCalls:
       m_Calls: []
@@ -6322,6 +6324,74 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4762396254282262, guid: 3cbb80945b533fc48b6379a688829730, type: 3}
   m_PrefabInstance: {fileID: 258221203}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &258244346
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 30.17
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3.815
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 4.19
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3134450361946377628, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5309807495527106977, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+      propertyPath: m_Name
+      value: HorrorTeacher
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+--- !u!114 &258244347 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5504472737015678734, guid: bcac667bff625614782d2ddc5ce526e9, type: 3}
+  m_PrefabInstance: {fileID: 258244346}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1333c67a7353b5b4ebba66729b0b2308, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1 &263482436
 GameObject:
   m_ObjectHideFlags: 0
@@ -7271,6 +7341,10 @@ PrefabInstance:
     - target: {fileID: 7709792882650234453, guid: d27bb82bbc54f8a41b9c3129ef034a94, type: 3}
       propertyPath: m_Name
       value: classroom monster
+      objectReference: {fileID: 0}
+    - target: {fileID: 7709792882650234453, guid: d27bb82bbc54f8a41b9c3129ef034a94, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7709792882650234474, guid: d27bb82bbc54f8a41b9c3129ef034a94, type: 3}
       propertyPath: m_LocalPosition.x
@@ -15417,6 +15491,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: -1602590740269531269, guid: b95c20770a08b1549a9ba34c35f574e6, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1119892339220620, guid: b95c20770a08b1549a9ba34c35f574e6, type: 3}
       propertyPath: m_Name
       value: Door_V1_1
@@ -29146,6 +29224,7 @@ MonoBehaviour:
   - {fileID: 716129296}
   - {fileID: 457321346}
   - {fileID: 643024724}
+  teacher: {fileID: 258244347}
   interactDistance: 1
   testSeconds: 60
   onPassed:
@@ -55080,5 +55159,6 @@ SceneRoots:
   - {fileID: 1966865478}
   - {fileID: 970307858}
   - {fileID: 2052856389}
+  - {fileID: 258244346}
   - {fileID: 1774923661}
   - {fileID: 171114844}

@@ -7,6 +7,7 @@ public class MorgueIdentification : MonoBehaviour
     public Transform report, orderly;
     public Transform[] bodies;
     public Light warningLight;
+    public AudioClip snap, attackSound;
     public UnityEvent onIdentified = new UnityEvent();
     public bool Solved {get; private set;}
     public enum State { Explore, Report, Examine, Confirm, Attack, Dead, Cleared }
@@ -15,8 +16,7 @@ public class MorgueIdentification : MonoBehaviour
     public bool ReadReport {get;private set;}
     public int Focus {get;private set;}=-1;
     Camera eye;
-    Vector3 initialPosition;
-    Quaternion initialRotation;
+    OrderlyEncounter encounter;
     int selected;
     bool inside,paused;
     float oldTime,start;
@@ -30,24 +30,27 @@ public class MorgueIdentification : MonoBehaviour
     };
     void Start(){
         eye=GameObject.FindWithTag("Player").GetComponentInChildren<Camera>();
-        initialPosition=orderly.position;initialRotation=orderly.rotation;
+        encounter = new OrderlyEncounter(this, eye);
         Target=Random.Range(0,3);
     }
     void Open(State state){
         if(!paused){oldTime=Time.timeScale;Time.timeScale=0;paused=true;}
         Page=state;start=Time.unscaledTime;
+        if (state == State.Attack) encounter.Begin();
     }
     void Close(){
         if(paused){Time.timeScale=oldTime;paused=false;}
         Page=State.Explore;
     }
-    void ResetOrderly(){
-        if(orderly)orderly.SetPositionAndRotation(initialPosition,initialRotation);
-        if(warningLight)warningLight.enabled=false;
+    void LateUpdate(){
+        if (Page == State.Attack) encounter.Attack(Time.unscaledTime - start);
+        else if (Page != State.Dead) encounter.Watch(inside);
     }
     void OnDisable(){
-        if(paused){ResetOrderly();Close();}
+        encounter?.Reset();
+        if(paused) Close();
     }
+    void OnDestroy() => encounter?.Dispose();
     void Update(){
         var pad=Gamepad.current;
         bool x=pad!=null&&pad.buttonWest.wasPressedThisFrame;
@@ -55,13 +58,7 @@ public class MorgueIdentification : MonoBehaviour
         bool back=pad!=null&&pad.buttonEast.wasPressedThisFrame;
         float elapsed=Time.unscaledTime-start;
         if(Page==State.Attack){
-            float t=Mathf.SmoothStep(0,1,elapsed/.58f);
-            Vector3 goal=eye.transform.position+eye.transform.forward*.74f-Vector3.up*2.25f;
-            orderly.position=Vector3.Lerp(initialPosition,goal,t);
-            orderly.rotation=Quaternion.LookRotation(-Vector3.ProjectOnPlane(eye.transform.forward,Vector3.up).normalized);
-            warningLight.transform.position=eye.transform.position+eye.transform.forward*.12f;
-            warningLight.enabled=true;warningLight.intensity=1+t*2;
-            if(elapsed>.95f){ResetOrderly();Open(State.Dead);}
+            if(elapsed >= OrderlyEncounter.Duration){encounter.Reset();Open(State.Dead);}
             return;
         }
         if(Page==State.Dead){
@@ -100,7 +97,11 @@ public class MorgueIdentification : MonoBehaviour
         else{selected=Focus;Open(State.Examine);}
     }
     void OnGUI(){
-        if(!inside||(!paused&&(Time.timeScale<=0||Solved))||Page==State.Attack)return;
+        if(Page==State.Attack){
+            encounter.DrawAttack();
+            return;
+        }
+        if(!inside||(!paused&&(Time.timeScale<=0||Solved)))return;
         var old=GUI.matrix;var depth=GUI.depth;GUI.depth=-150;
         float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
         GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1280*scale)/2,(Screen.height-720*scale)/2,0),Quaternion.identity,Vector3.one*scale);

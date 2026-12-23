@@ -5,6 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using GhostProtocol;
 
 public class Room7TestPaper : MonoBehaviour
 {
@@ -14,6 +15,7 @@ public class Room7TestPaper : MonoBehaviour
     [SerializeField] private TMP_Text questionText;
     [SerializeField] private TMP_Text timerText;
     [SerializeField] private Button[] answerButtons = new Button[4];
+    [SerializeField] private HorrorTeacher teacher;
 
     [Header("Test settings")]
     [SerializeField] private float interactDistance = 2f;
@@ -50,10 +52,27 @@ public class Room7TestPaper : MonoBehaviour
     private bool hasPassed;
     private bool stickReady;
     private BaseInputModule pausedInputModule;
+    private string pendingDeath;
+    private RectTransform paper;
+    private Vector2 paperPosition;
+    private Vector3 paperScale;
+    private Color paperColor;
+    private Image paperImage;
+    private float questionSize;
 
     private void Awake()
     {
         testPanel.SetActive(false);
+        if (teacher)
+        {
+            teacher.Bind(player);
+            paper = testPanel.GetComponent<RectTransform>();
+            paperImage = testPanel.GetComponent<Image>();
+            paperPosition = paper.anchoredPosition;
+            paperScale = paper.localScale;
+            paperColor = paperImage.color;
+            questionSize = questionText.fontSize;
+        }
     }
 
     private void Update()
@@ -64,6 +83,19 @@ public class Room7TestPaper : MonoBehaviour
         {
             if (isFinished)
             {
+                if (pendingDeath != null)
+                {
+                    if (teacher && !teacher.DeathReady && teacher.isActiveAndEnabled)
+                        return;
+
+                    questionText.text = pendingDeath;
+                    pendingDeath = null;
+                    ShowResult();
+                    return;
+                }
+
+                if (hasPassed && teacher && !teacher.ShowingPass && !testPanel.activeSelf)
+                    ShowResult();
                 if (gamepad?.buttonEast.wasPressedThisFrame == true)
                     CloseTest();
 
@@ -103,6 +135,17 @@ public class Room7TestPaper : MonoBehaviour
             pausedInputModule.enabled = false;
 
         Time.timeScale = 0f;
+        if (teacher && teacher.isActiveAndEnabled)
+        {
+            teacher.OpenPaper();
+            Rect canvas = ((RectTransform)paper.parent).rect;
+            float height = canvas.height;
+            float scale = Mathf.Min(.72f, height * .51f / paper.rect.height, canvas.width / paper.rect.width);
+            paper.localScale = paperScale * scale;
+            paper.anchoredPosition = Vector2.up * (paper.rect.height * scale - height) * .5f;
+            paperImage.color = new Color(.052f, .043f, .036f, .87f);
+            questionText.fontSize = questionSize * .84f;
+        }
         testPanel.SetActive(true);
 
         ShowQuestion();
@@ -176,10 +219,13 @@ public class Room7TestPaper : MonoBehaviour
 
     private void ChooseAnswer()
     {
-        if (selectedAnswer == correctAnswers[questionIndex])
+        bool correct = selectedAnswer == correctAnswers[questionIndex];
+        if (correct)
             score++;
 
         questionIndex++;
+        if (teacher && teacher.isActiveAndEnabled)
+            teacher.Answer(correct, questionIndex >= questions.Length - 1);
 
         if (questionIndex == questions.Length)
             FinishTest(false);
@@ -190,6 +236,8 @@ public class Room7TestPaper : MonoBehaviour
     private void UpdateTimer()
     {
         double remaining = endTime - Time.unscaledTimeAsDouble;
+        if (teacher && teacher.isActiveAndEnabled)
+            teacher.Countdown((float)remaining);
         int seconds = Mathf.CeilToInt(Mathf.Max(0f, (float)remaining));
         timerText.text = $"{seconds / 60:00}:{seconds % 60:00}";
 
@@ -207,8 +255,14 @@ public class Room7TestPaper : MonoBehaviour
         foreach (Button button in answerButtons)
             button.gameObject.SetActive(false);
 
+        bool staged = teacher && teacher.isActiveAndEnabled;
+        if (staged)
+            teacher.EndPaper(hasPassed);
+
         if (hasPassed)
         {
+            if (staged)
+                testPanel.SetActive(false);
             questionText.text = "You passed.\n\nB / Circle to close";
             return;
         }
@@ -217,7 +271,23 @@ public class Room7TestPaper : MonoBehaviour
             ? "Time ran out."
             : $"Score: {score}/{questions.Length}";
 
-        questionText.text = $"YOU DIED\n{reason}\n\nB / Circle to restart";
+        string result = $"YOU DIED\n{reason}\n\nB / Circle to restart";
+        if (staged)
+        {
+            pendingDeath = result;
+            testPanel.SetActive(false);
+        }
+        else
+            questionText.text = result;
+    }
+
+    private void ShowResult()
+    {
+        paper.localScale = paperScale;
+        paper.anchoredPosition = paperPosition;
+        paperImage.color = paperColor;
+        questionText.fontSize = questionSize;
+        testPanel.SetActive(true);
     }
 
     private void CloseTest()
@@ -243,6 +313,8 @@ public class Room7TestPaper : MonoBehaviour
 
     private void RestoreControls()
     {
+        if (teacher)
+            teacher.ReleaseView();
         Time.timeScale = 1f;
 
         if (pausedInputModule != null)

@@ -33,6 +33,7 @@ public class StockroomHunt : MonoBehaviour
     private float repathAt;
     private float resumeAt;
     private bool hunting;
+    private bool escaped;
     private int collected;
 
     void Start()
@@ -62,10 +63,9 @@ public class StockroomHunt : MonoBehaviour
         if (Time.timeScale == 0f)
             return;
 
-        bool inside = room.bounds.Contains(player.transform.position);
-        if (collected == kits.Length)
+        if (escaped)
         {
-            if (!inside || Time.time >= resumeAt)
+            if (Time.time >= resumeAt)
             {
                 prompt.gameObject.SetActive(false);
                 enabled = false;
@@ -73,15 +73,33 @@ public class StockroomHunt : MonoBehaviour
             return;
         }
 
-        if (!inside)
+        Vector3 target = player.transform.position;
+        if (!room.bounds.Contains(target))
         {
-            if (hunting)
+            if (!hunting)
+                return;
+
+            // Retry faces into the maze, 0.9 m inside the doorway. The room trigger
+            // stops short of the frame, so keep chasing until the player clears it.
+            Vector3 doorway = restart.InverseTransformPoint(target);
+            if (collected != kits.Length || Mathf.Abs(doorway.x) > 0.55f ||
+                Mathf.Abs(doorway.y) > 1f || doorway.z >= 0f)
             {
                 hunting = false;
                 prompt.gameObject.SetActive(false);
                 ResetHunt();
+                return;
             }
-            return;
+
+            if (doorway.z <= -0.9f - player.radius)
+            {
+                escaped = true;
+                graph.Stop();
+                monster.gameObject.SetActive(false);
+                prompt.text = "You escaped with all the medical kits!";
+                resumeAt = Time.time + 3f;
+                return;
+            }
         }
 
         if (!hunting)
@@ -91,7 +109,6 @@ public class StockroomHunt : MonoBehaviour
             resumeAt = Time.time + 1f;
         }
 
-        Vector3 target = player.transform.position;
         target.y = spawn.y;
         if (Time.time >= resumeAt)
         {
@@ -129,7 +146,7 @@ public class StockroomHunt : MonoBehaviour
             }
         }
 
-        if (Time.time >= resumeAt - 1f)
+        if (collected < kits.Length && Time.time >= resumeAt - 1f)
             CheckPickup(target);
     }
 
@@ -166,10 +183,7 @@ public class StockroomHunt : MonoBehaviour
             nearby = null;
             if (++collected == kits.Length)
             {
-                graph.Stop();
-                monster.gameObject.SetActive(false);
-                prompt.text = "All medical kits recovered. The way out is clear.";
-                resumeAt = Time.time + 4f;
+                prompt.SetText("All kits collected! <b>Escape through the entrance.</b>\n{0} / {1}", collected, kits.Length);
                 return;
             }
         }
