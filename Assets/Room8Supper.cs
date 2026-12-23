@@ -13,6 +13,7 @@ public class Room8Supper : MonoBehaviour
     public GameObject[] dishes=new GameObject[6];
     public UnityEvent onFed=new UnityEvent();
     public bool Solved {get;private set;}
+    GluttonActor glutton;
     Camera eye;
     int order,mask,focus;
     bool inside,dead,reading,announced;
@@ -35,14 +36,16 @@ public class Room8Supper : MonoBehaviour
     void Start(){
         eye=GameObject.FindGameObjectWithTag("Player").GetComponentInChildren<Camera>();
         resting=head.localPosition;
+        glutton=GluttonActor.Install(counter,head);
         NewOrder();
     }
-    void OnDisable(){if(dead){Time.timeScale=previousScale;dead=false;}}
+    void OnDisable(){if(dead){if(glutton)glutton.Retry();Time.timeScale=previousScale;dead=false;}}
     void Update(){
         var pad=Gamepad.current;
         if(dead){
             if(pad!=null && pad.buttonEast.wasPressedThisFrame){
                 Time.timeScale=previousScale;dead=false;
+                if(glutton)glutton.Retry();
                 NewOrder();
             }
             return;
@@ -50,8 +53,9 @@ public class Room8Supper : MonoBehaviour
         if(!eye || Time.timeScale<=0)return;
         var p=room.InverseTransformPoint(eye.transform.position);
         inside=p.x>-28.8f && p.x< -15 && p.z> -30.9f && p.z< -15.2f && p.y>0 && p.y<3.6f;
+        if(glutton)glutton.Visit(inside);
         if(!inside){reading=false;return;}
-        head.localPosition=resting+Vector3.up*(.035f*Mathf.Sin(Time.time*2)+(Solved?-.28f:0));
+        if(!glutton)head.localPosition=resting+Vector3.up*(.035f*Mathf.Sin(Time.time*2)+(Solved?-.28f:0));
         if(Solved)return;
         if(!announced){announced=true;messageUntil=Time.time+5;}
         focus=-1;
@@ -74,14 +78,16 @@ public class Room8Supper : MonoBehaviour
         if(pad.buttonEast.wasPressedThisFrame)reading=false;
         if(focus==7 && pad.buttonSouth.wasPressedThisFrame){
             int total=Cost(mask);
-            if(total==order){Solved=true;onFed.Invoke();}
+            if(total==order){Solved=true;if(glutton)glutton.Feed(dishes,mask);onFed.Invoke();}
             else{
                 reason=(total<order?"Too little.":"Too much.")+"   You served £"+total+". I asked for £"+order+".";
                 previousScale=Time.timeScale;Time.timeScale=0;dead=true;
+                if(glutton)glutton.Seize(eye);
             }
         }
     }
     void OnGUI(){
+        if(dead && glutton && glutton.Attacking)return;
         if(!inside || (!dead && Time.timeScale==0))return;
         var old=GUI.matrix;
         GUI.matrix=Matrix4x4.Scale(new Vector3(Screen.width/1280f,Screen.height/720f,1));

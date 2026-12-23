@@ -13,6 +13,7 @@ public class PlayerMovement : MonoBehaviour
     private float pitch;
     private float verticalSpeed;
     private bool isSprinting;
+    [System.NonSerialized] public float theatreSpeed;
 
     private void Awake()
     {
@@ -56,7 +57,7 @@ public class PlayerMovement : MonoBehaviour
         }
 
         float speed = isSprinting ? moveSpeed * sprintMultiplier : moveSpeed;
-        Move(moveInput, speed);
+        Move(moveInput, theatreSpeed > 0 ? theatreSpeed : speed);
     }
 
     private void Look(Vector2 stick)

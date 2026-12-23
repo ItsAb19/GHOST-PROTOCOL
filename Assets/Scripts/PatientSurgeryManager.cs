@@ -29,6 +29,9 @@ public class PatientSurgeryManager : MonoBehaviour
     [Header("Trigger")]
     public SurgeryTrigger surgeryTrigger;
 
+    [Header("Operating room • sound and puzzles")]
+    public TheatreSettings roomOne = new TheatreSettings();
+    private MorticianRoom theatre;
     private bool surgeryCompleted = false;
 
     void Start()
@@ -41,6 +44,8 @@ public class PatientSurgeryManager : MonoBehaviour
 
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
+
+        theatre = MorticianRoom.Install(this);
     }
 
     public void SetInteractionText(string message)
@@ -60,6 +65,7 @@ public class PatientSurgeryManager : MonoBehaviour
         if (surgeryCompleted)
             return;
 
+        if (!correct && theatre) { theatre.Wrong(); return; }
         surgeryCompleted = true;
 
         if (surgeryTrigger != null)
