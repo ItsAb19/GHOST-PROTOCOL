@@ -10,6 +10,7 @@ public class SurgeryTrigger : MonoBehaviour
     [Header("Managers")]
     public GameObject equipmentManager;
 
+    [System.NonSerialized] public bool managed;
     private bool surgeryFinished = false;
 
     void Start()
@@ -19,7 +20,7 @@ public class SurgeryTrigger : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag("Player"))
+        if (managed || !other.CompareTag("Player"))
             return;
 
         if (!surgeryFinished)
@@ -30,7 +31,7 @@ public class SurgeryTrigger : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        if (!other.CompareTag("Player"))
+        if (managed || !other.CompareTag("Player"))
             return;
 
         if (surgeryFinished)
