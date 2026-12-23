@@ -16,7 +16,7 @@ public sealed partial class MorticianRoom:MonoBehaviour {
     Vector3 initialView,entry,prev,centre,home;
     Quaternion initialRotation,homeRot;
     Vector3 baseCenter;
-    float baseHeight,stepTimer,searchTimer,walkTimer,deadTime,quietTimer,throwDelay,noticeEnd;
+    float baseHeight,stepTimer,searchTimer,walkTimer,deadTime,throwDelay,noticeEnd;
     bool crouch,inside,dead,done,hasSpawn,frozen,wasEnabled;
     int panel=-1,focus=-1,choice,lastState,way;
     float clickDelay,stickDelay,fxTime;
@@ -114,10 +114,6 @@ public sealed partial class MorticianRoom:MonoBehaviour {
         }else if(cutting)beast.rotation=Quaternion.RotateTowards(beast.rotation,homeRot,dt*170);
         float angle=state==1?Vector3.SignedAngle(beast.forward,heard-beast.position,Vector3.up):0;
         actor.Animate(dt,cutting,moving,state,angle,false);
-        if((quietTimer-=dt)<=0){
-            quietTimer=UnityEngine.Random.Range(1.6f,3.3f);
-            Play(cutting?(UnityEngine.Random.value>.5f?"Scrape":"Wet"):state>0?"Whisper":"Breath",beast.position,.52f);
-        }
         if(inside && state==4 && Dist(player.position,beast.position)<.93f && Contact())Die();
     }
     bool Contact(){
@@ -140,34 +136,81 @@ public sealed partial class MorticianRoom:MonoBehaviour {
     }
     void Notify(string text,float duration=3){message=text;noticeEnd=Time.time+duration;}
     void Close(){panel=-1;Freeze(false);}
+    const float ScareDuration=1.69f;
+    Camera scareCam;
+    float oldFov,oldClip;
+    Vector3 attackStart;
+    Quaternion viewStart;
+    Light catchlight;
+    AudioSource sting;
+    void StartScare(){
+        scareCam=eye.GetComponent<Camera>();oldFov=scareCam.fieldOfView;oldClip=scareCam.nearClipPlane;
+        attackStart=eye.position;viewStart=eye.rotation;scareCam.nearClipPlane=.025f;
+        beast.rotation=Quaternion.LookRotation(Ground(player.position)-beast.position+Vector3.forward*.0001f);
+        AudioActive(false);
+        if(!catchlight){
+            catchlight=Node("Reflected surgical lamp",Vector3.zero).gameObject.AddComponent<Light>();
+            catchlight.range=1.6f;catchlight.color=new Color(.69f,.91f,1);
+            sting=Source(transform,0);sting.clip=Resources.Load<AudioClip>("Mortician/Strike");
+        }
+        catchlight.enabled=true;sting.volume=.78f;sting.Play();ScareFrame();
+    }
+    void RestoreCamera(){
+        if(scareCam){scareCam.nearClipPlane=oldClip;scareCam.fieldOfView=oldFov;}
+        if(catchlight)catchlight.enabled=false;
+        if(sting)sting.Stop();
+    }
+    static float Phase(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
+    void ScareFrame(){
+        float t=deadTime;
+        actor.Strike(t);
+        var skull=actor.Faces;
+        float grab=Phase(t,0,.19f),snap=Phase(t,.26f,.46f),hit=Phase(t,1.025f,1.15f);
+        float shock=Mathf.Exp(-Mathf.Abs(t-.45f)*16)+Mathf.Exp(-Mathf.Abs(t-1.13f)*18);
+        Vector3 anchor=skull.position+Vector3.up*.013f;
+        Vector3 offset=new Vector3(-.13f+.172f*snap+.014f*shock*Mathf.Sin(102*t),
+            -.19f+.211f*snap-.072f*hit,.875f-.453f*snap+.045f*Phase(t,.52f,.96f)-.117f*hit);
+        Vector3 aim=anchor+beast.forward*.104f;
+        var to=anchor+beast.rotation*offset;
+        eye.position=Vector3.Lerp(attackStart,to,grab);
+        eye.rotation=Quaternion.Slerp(viewStart,Quaternion.LookRotation(aim-to,Vector3.up)*
+            Quaternion.Euler(0,0,8-13*snap+23*hit+shock*3*Mathf.Sin(87*t)),grab);
+        scareCam.fieldOfView=Mathf.Lerp(oldFov,68-16*snap+19*hit,grab);
+        catchlight.transform.position=to+beast.right*.24f+Vector3.up*.13f;
+        catchlight.intensity=(.32f+snap*.71f+.51f*shock)*(1-Phase(t,1.14f,1.26f));
+        Vibrate(t>1.28f?0:Mathf.Clamp01(.13f+.36f*snap+.56f*shock));
+    }
+    void ScareOverlay(){
+        float t=deadTime;
+        float shut=Phase(t,1.13f,1.235f);
+        float edge=22+Phase(t,.19f,.41f)*44;
+        RectFill(0,0,1280,edge,Color.black);RectFill(0,720-edge,1280,edge,Color.black);
+        RectFill(0,0,1280,720,new Color(.21f,.003f,.005f,.44f*Phase(t,1.025f,1.145f)));
+        RectFill(0,0,1280,720,new Color(0,0,0,shut));
+    }
     void Die(){
         Close();Duck(false);Freeze(true);dead=true;deadTime=0;initialRotation=eye.localRotation;
-        Play("Shriek",eye.position,1);Vibrate(.88f);
+        StartScare();
     }
     void Retry(){
-        StopAllCoroutines();records=0;focus=-1;fxTime=0;
+        RestoreCamera();AudioActive(true);StopAllCoroutines();records=0;focus=-1;fxTime=0;
         eye.localPosition=initialView;eye.localRotation=initialRotation;capsule.enabled=false;
         player.position=entry;capsule.enabled=true;prev=entry;dead=false;Freeze(false);
         rules=new TheatreRules(cfg);lastState=choice=0;route.Clear();way=0;beast.SetPositionAndRotation(home,homeRot);
         throwDelay=stepTimer=searchTimer=clickDelay=0;Vibrate(0);ResetProps();
-        Notify("New shift   /   Move quietly. Click the right stick to crouch.",5);
+        Notify("New shift   /   Move quietly. Press R3 to crouch.",5);
     }
     public void Wrong(){
         Close();Noise(player.position,cfg.wrongInstrument,"Drop");
-        Notify("Wrong instrument. Read the extraction chart. Stay still.",4);
+        Notify("Wrong tool. Stay still, then choose a tool that grips.",4);
     }
     void Update(){
         if(done || !player || !actor)return;
         pad=Gamepad.current;
         if(dead){
             deadTime+=Time.unscaledDeltaTime;
-            if(deadTime<.85f){
-                beast.rotation=Quaternion.LookRotation(Ground(player.position)-beast.position+Vector3.forward*.0001f);
-                actor.Animate(Time.unscaledDeltaTime,false,false,4,0,true);
-                Vector3 face=beast.position+Vector3.up*1.93f+beast.forward*.44f;
-                eye.position=Vector3.Lerp(eye.position,face+beast.forward*.34f,Time.unscaledDeltaTime*11);
-                eye.rotation=Quaternion.LookRotation(face-eye.position+Vector3.up*.001f);
-            }else{Vibrate(0);if(pad!=null && (pad.buttonSouth.wasPressedThisFrame||pad.buttonEast.wasPressedThisFrame))Retry();}
+            if(deadTime<ScareDuration)ScareFrame();
+            else{Vibrate(0);if(pad!=null && (pad.buttonSouth.wasPressedThisFrame||pad.buttonEast.wasPressedThisFrame))Retry();}
             return;
         }
         if(Time.timeScale<=0){Vibrate(0);return;}
@@ -175,7 +218,7 @@ public sealed partial class MorticianRoom:MonoBehaviour {
         if(now!=inside){
             inside=now;prev=player.position;
             if(inside){
-                if(!hasSpawn){entry=player.position;hasSpawn=true;Notify("It hunts by sound. R3 crouches. X / Square inspects. RB throws a cap.",8);}
+                if(!hasSpawn){entry=player.position;hasSpawn=true;Notify("Square inspects. R3 crouches. R1 throws a cap to distract it.",8);}
                 else Notify("Recover the tools and return to the blue tray.");
             }else{Close();Duck(false);Vibrate(0);}
             AudioActive(inside);
@@ -188,7 +231,7 @@ public sealed partial class MorticianRoom:MonoBehaviour {
             float speed=Dist(prev,player.position)/Mathf.Max(.0001f,dt);prev=player.position;
             if(speed>.15f && stepTimer<=0){
                 bool running=!crouch && speed>4.45f;
-                stepTimer=running?.3f:crouch?.68f:.48f;
+                stepTimer=running?.26f:crouch?.68f:.39f;
                 Noise(player.position,crouch?cfg.crouchNoise:running?cfg.runNoise:cfg.walkNoise,"Step");
             }
             if(pad!=null){
@@ -207,7 +250,7 @@ public sealed partial class MorticianRoom:MonoBehaviour {
     void Vibrate(float strength){if(pad!=null && pad.added)pad.SetMotorSpeeds(strength*.72f,strength);}
     void OnDisable(){
         Vibrate(0);Freeze(false);Duck(false);
-        if(dead && eye){eye.localPosition=initialView;eye.localRotation=initialRotation;}
+        if(dead && eye){RestoreCamera();eye.localPosition=initialView;eye.localRotation=initialRotation;}
         AudioActive(false);
     }
     void OnDestroy(){foreach(var m in materials)if(m)Destroy(m);}

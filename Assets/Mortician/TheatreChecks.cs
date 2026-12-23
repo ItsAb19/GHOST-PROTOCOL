@@ -76,10 +76,14 @@ public sealed partial class MorticianRoom {
         player.position+=Vector3.forward*.23f;prev=player.position;yield return null;
         Require(destination==saved,"silent tracking");
         beast.position=Ground(player.position)+Vector3.right*.34f;route.Clear();way=0;
-        yield return null;yield return null;Require(dead,"hunt contact");yield return new WaitForSecondsRealtime(1.01f);
+        yield return null;yield return null;Require(dead,"hunt contact");yield return new WaitForSecondsRealtime(.62f);
+        var framed=scareCam.WorldToViewportPoint(actor.Faces.position);
+        Require(framed.z>0 && Mathf.Abs(framed.x-.5f)<.23f && Mathf.Abs(framed.y-.5f)<.23f && sting.clip,"jumpscare framing and sound");
+        yield return new WaitForSecondsRealtime(ScareDuration-.40f);
         buttons=new GamepadState().WithButton(GamepadButton.South);yield return null;yield return null;
-        Require(!dead && rules.collected==0 && rules.level==0,"restart");buttons=default;yield return null;
+        Require(!dead && Mathf.Approximately(oldFov,scareCam.fieldOfView) && Mathf.Approximately(oldClip,scareCam.nearClipPlane) && rules.collected==0 && rules.level==0,"restart");buttons=default;yield return null;
         // Drive the final step at each station through the real input path.
+        Require(stations.Length==5,"no floating charts");
         for(int station=0;station<4;station++){
             Open(station);
             if(station==0){rules.digits=new[]{7,2,4};buttons=new GamepadState().WithButton(GamepadButton.South);yield return null;yield return null;
@@ -91,6 +95,7 @@ public sealed partial class MorticianRoom {
             Require(rules.Complete(station),"station "+station);
             buttons=default;yield return null;yield return null;
         }
+        Require(records==7,"three batch IDs recorded");
         Debug.Log("Mortician PASS: four station completions from virtual controller");
         Open(4);choice=0;
         buttons=new GamepadState().WithButton(GamepadButton.South);yield return null;yield return null;

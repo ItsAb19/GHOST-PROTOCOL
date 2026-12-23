@@ -4,6 +4,7 @@ using System.Collections.Generic;
 [Serializable]
 public class TheatreSettings {
     public bool enabled=true;
+    public float noiseSensitivity=1.55f;
     public float crouchNoise=2, walkNoise=8, runNoise=25, drawerNoise=5, cabinetNoise=20,
         wrongNoise=20, dropNoise=40, wrongInstrument=50, machineNoise=33, distractionNoise=36;
     public float suspicious=25, investigate=50, aggressive=75, decay=6, hearingRange=11, huntSeconds=4;
@@ -19,7 +20,7 @@ public sealed class TheatreRules {
         float gain=Math.Max(0,1-distance/Math.Max(1,cfg.hearingRange));
         if(volume*gain<1.6f)return false;
         quiet=0;lastX=x;lastZ=z;
-        level=Math.Min(age<cfg.tutorialSeconds?69:100,level+volume*gain);
+        level=Math.Min(age<cfg.tutorialSeconds?69:100,level+volume*gain*(volume<=cfg.crouchNoise?1:Math.Max(1,cfg.noiseSensitivity)));
         if(level>=100)hunt=Math.Max(1,cfg.huntSeconds);
         return true;
     }
