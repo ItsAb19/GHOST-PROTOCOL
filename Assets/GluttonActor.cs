@@ -94,10 +94,11 @@ public sealed class GluttonActor : MonoBehaviour {
         if(held && view){view.localPosition=cameraHome;view.localRotation=rotationHome;}
         held=false;
     }
+    public void Rest(){mode=Mode.Sleeping;phase=0;}
     public void Retry(){Release();mode=Mode.Waiting;phase=hunger=0;}
     void OnDisable(){Release();}
     void OnDestroy(){
-        if(old && old.parent==transform.parent)old.gameObject.SetActive(oldActive);
+        if(old && old.parent==transform.parent && old.parent.gameObject.activeInHierarchy && gameObject.scene.isLoaded)old.gameObject.SetActive(oldActive);
         Destroy(body);Destroy(tongue);Destroy(flesh);
     }
     static float Ease(float t,float a,float b)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));

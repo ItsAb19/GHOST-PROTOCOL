@@ -38,6 +38,7 @@ public class Room8Supper : MonoBehaviour
         resting=head.localPosition;
         glutton=GluttonActor.Install(counter,head);
         NewOrder();
+        if(WardProgress.Won(this)){Solved=true;if(glutton)glutton.Rest();}
     }
     void OnDisable(){if(dead){if(glutton)glutton.Retry();Time.timeScale=previousScale;dead=false;}}
     void Update(){
@@ -78,7 +79,7 @@ public class Room8Supper : MonoBehaviour
         if(pad.buttonEast.wasPressedThisFrame)reading=false;
         if(focus==7 && pad.buttonSouth.wasPressedThisFrame){
             int total=Cost(mask);
-            if(total==order){Solved=true;if(glutton)glutton.Feed(dishes,mask);onFed.Invoke();}
+            if(total==order){Solved=true;if(glutton)glutton.Feed(dishes,mask);WardProgress.Complete(this);onFed.Invoke();}
             else{
                 reason=(total<order?"Too little.":"Too much.")+"   You served £"+total+". I asked for £"+order+".";
                 previousScale=Time.timeScale;Time.timeScale=0;dead=true;

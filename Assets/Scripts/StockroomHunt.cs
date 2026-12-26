@@ -42,6 +42,13 @@ public class StockroomHunt : MonoBehaviour
         spawn = monster.position;
         spawnRotation = monster.rotation;
         prompt.gameObject.SetActive(false);
+        if (WardProgress.Won(this))
+        {
+            foreach (var kit in kits) kit.gameObject.SetActive(false);
+            monster.gameObject.SetActive(false);
+            enabled = false;
+            return;
+        }
         BuildRoutes();
 
         // The imported run take is non-looping. Drive only this demon's animator.
@@ -183,6 +190,11 @@ public class StockroomHunt : MonoBehaviour
             nearby = null;
             if (++collected == kits.Length)
             {
+                escaped = true;
+                graph.Stop();
+                monster.gameObject.SetActive(false);
+                resumeAt = Time.time + 3f;
+                WardProgress.Complete(this);
                 prompt.SetText("All kits collected! <b>Escape through the entrance.</b>\n{0} / {1}", collected, kits.Length);
                 return;
             }

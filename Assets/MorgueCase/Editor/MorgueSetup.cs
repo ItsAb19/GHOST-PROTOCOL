@@ -13,7 +13,7 @@ public static class MorgueSetup {
   if(Application.isPlaying||scene.name!="Show"||GameObject.Find(Root))return;
   var room=GameObject.Find("Asylum").transform.Find("Basement/Morgue");
   var anchor=room.Find("MorgueWheelBed").position;
-  var order=scene.GetRootGameObjects().First(o=>o.name.StartsWith("TheOrderly")&&Vector3.Distance(o.transform.position,anchor)<6).transform;
+  var order=scene.GetRootGameObjects().SelectMany(o=>o.GetComponentsInChildren<Transform>(true)).First(t=>t.name.StartsWith("TheOrderly")&&Vector3.Distance(t.position,anchor)<6);
   var root=new GameObject(Root);Undo.RegisterCreatedObjectUndo(root,"Build morgue puzzle");
   root.transform.position=room.TransformPoint(28.03f,-3.839f,-3.58f);
   var r=root.AddComponent<MorgueIdentification>();r.orderly=order;r.bodies=new Transform[3];

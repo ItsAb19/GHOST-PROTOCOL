@@ -46,6 +46,13 @@ public class PatientSurgeryManager : MonoBehaviour
             gameOverPanel.SetActive(false);
 
         theatre = MorticianRoom.Install(this);
+        if (WardProgress.Won(this))
+        {
+            surgeryCompleted = true;
+            if (theatre) theatre.RestoreVictory();
+            if (monsterModel) monsterModel.SetActive(false);
+            if (surgeryTrigger) surgeryTrigger.FinishSurgery();
+        }
     }
 
     public void SetInteractionText(string message)
@@ -79,6 +86,7 @@ public class PatientSurgeryManager : MonoBehaviour
 
         if (correct)
         {
+            WardProgress.Complete(this);
             if (resultPanel != null)
                 resultPanel.SetActive(true);
 

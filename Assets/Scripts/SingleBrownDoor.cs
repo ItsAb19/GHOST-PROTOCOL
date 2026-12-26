@@ -27,6 +27,10 @@ public class SingleDoor : MonoBehaviour
         if (playerObject != null)
             player = playerObject.transform;
 
+        if (!doorHinge) doorHinge = transform.Find("DoorHindge");
+        if (!doorHinge && transform.parent && transform.parent.name == "DoorHindge")
+            doorHinge = transform.parent;
+        if (!doorHinge) { enabled = false; return; }
         closedRotation = doorHinge.localRotation;
 
         openRotation = closedRotation *

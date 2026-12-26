@@ -3,13 +3,13 @@ using System.Collections;
 using System.Collections.Generic;
 
 public sealed partial class MorticianRoom {
-    Transform[] stations=new Transform[8],labels=new Transform[8];
-    readonly string[] titles={"Instrument safe","Damaged drawer","Steriliser","Loose sharps","Surgical selection","Admission chart","Autoclave ticket","Ward register"};
-    readonly string[] hints={"Recover the syringe","Large scissors","Surgical forceps","Small and medium scissors","Choose the instrument","08:40    /    Tray 2","09:05    /    Tray 4","07:15    /    Tray 7"};
+    Transform[] stations=new Transform[5],labels=new Transform[5];
+    readonly string[] titles={"Instrument safe","Damaged drawer","Steriliser","Loose sharps","Surgical selection"};
+    readonly string[] hints={"Recover the syringe","Large scissors","Surgical forceps","Small and medium scissors","Choose the instrument"};
     readonly List<Transform> moved=new List<Transform>();
     readonly List<int> stationFor=new List<int>();
     readonly Dictionary<string,AudioClip> clips=new Dictionary<string,AudioClip>();
-    AudioSource breath,pulse;
+    AudioSource pulse;
     AudioSource[] sounds=new AudioSource[12];int voice;
     Light surgeryLamp,arc;
     GameObject flash;
@@ -40,18 +40,17 @@ public sealed partial class MorticianRoom {
         src.pitch=Random.Range(.87f,1.13f);src.PlayOneShot(clip,volume);
     }
     void AudioActive(bool on){
-        if(!breath || !pulse)return;
-        if(on){breath.Play();pulse.Play();}
-        else{breath.Stop();pulse.Stop();foreach(var src in sounds)if(src)src.Stop();}
+        if(!pulse)return;
+        if(on){pulse.volume=0;pulse.Play();}
+        else{pulse.Stop();foreach(var src in sounds)if(src)src.Stop();}
     }
     void Build(TextAsset file,Shader shader){
         centre=new Vector3(-11.61f,Floor,-10.52f);
         home=centre-Vector3.forward*1.08f;
         beast=Node("The Mortician",home);actor=beast.gameObject.AddComponent<MorticianView>();actor.Load(file,shader);
-        foreach(string key in new[]{"Breath","Buzz","Whisper","Shriek","Scrape","Step","Wet","Pulse","Crack","Click","Drop"})
+        foreach(string key in new[]{"Buzz","Whisper","Shriek","Scrape","Step","Pulse","Crack","Click","Drop"})
             clips[key]=Resources.Load<AudioClip>("Mortician/"+key);
         for(int i=0;i<sounds.Length;i++)sounds[i]=Source(Node("Spatial effect",home),1);
-        breath=Source(beast,1);breath.loop=true;breath.volume=.51f;breath.clip=clips["Breath"];
         pulse=Source(transform,0);pulse.loop=true;pulse.volume=0;pulse.clip=clips["Pulse"];
         dark=Paint(new Color(.085f,.139f,.14f));metal=Paint(new Color(.32f,.37f,.36f));
         ivory=Paint(new Color(.66f,.604f,.432f));green=Paint(new Color(.28f,.75f,.62f),true);
@@ -59,13 +58,17 @@ public sealed partial class MorticianRoom {
         void Station(int i,float x,float y,float z,float yaw){
             var t=stations[i]=Node(titles[i],new Vector3(x,Floor+y,z));t.rotation=Quaternion.Euler(0,yaw,0);
             if(i!=4){
-                bool paper=i>=5;
-                Part(t,"Plate",Vector3.zero,paper?new Vector3(.29f,.372f,.018f):new Vector3(.581f,.39f,.338f),paper?ivory:dark,!paper);
-                Part(t,"Indicator",new Vector3(0,.133f,paper?.014f:.179f),new Vector3(.218f,.029f,.012f),paper?dark:green);
-                if(paper)for(int j=0;j<6;j++)Part(t,"Register",new Vector3(-.015f,.077f-.034f*j,.012f),new Vector3(.194f-.013f*(j%3),.008f,.004f),dark);
-                if(!paper){
-                    Part(t,"Base",new Vector3(0,-(y+.195f)/2,0),new Vector3(.49f,y-.195f,.297f),metal,true);
-                    Part(t,"Skirting",new Vector3(0,-y+.051f,0),new Vector3(.558f,.099f,.355f),dark);
+                Part(t,"Plate",Vector3.zero,new Vector3(.581f,.39f,.338f),dark,true);
+                Part(t,"Indicator",new Vector3(0,.133f,.179f),new Vector3(.218f,.029f,.012f),green);
+                Part(t,"Base",new Vector3(0,-(y+.195f)/2,0),new Vector3(.49f,y-.195f,.297f),metal,true);
+                Part(t,"Skirting",new Vector3(0,-y+.051f,0),new Vector3(.558f,.099f,.355f),dark);
+                if(i>0){
+                    Part(t,"Batch plate",new Vector3(0,-.292f,.152f),new Vector3(.406f,.108f,.012f),ivory);
+                    var id=Node("Stamped batch",new Vector3(0,-.292f,.16f),t);
+                    id.localRotation=Quaternion.Euler(0,180,0);
+                    var stamp=id.gameObject.AddComponent<TextMesh>();
+                    stamp.anchor=TextAnchor.MiddleCenter;stamp.fontSize=64;stamp.characterSize=.0052f;
+                    stamp.color=new Color(.04f,.035f,.026f);stamp.text=batch[i-1];
                 }
             }
             labels[i]=Node("Marker",new Vector3(0,i==4?.16f:.304f,0),t);
@@ -75,10 +78,6 @@ public sealed partial class MorticianRoom {
         Station(2,-9.32f,1.03f,-13.25f,0);
         Station(3,-13.37f,.88f,-7.94f,180);
         Station(4,-12.307f,.823f,-9.575f,180);
-        Station(5,-12.24f,1.17f,-7.49f,180);
-        Part(stations[5],"Chart stand",new Vector3(0,-.29f,-.032f),new Vector3(.035f,.26f,.035f),metal);
-        Station(6,-8.01f,1.29f,-12.52f,-90);
-        Station(7,-15.78f,1.42f,-11.46f,90);
         door=Node("Safe hinge",new Vector3(-.27f,0,.177f),stations[0]);
         Part(door,"Safe door",new Vector3(.27f,-.04f,0),new Vector3(.54f,.276f,.027f),metal);
         for(int i=0;i<3;i++)Part(door,"Tumbler",new Vector3(.18f+.076f*i,-.04f,.034f),new Vector3(.058f,.102f,.047f),dark);
@@ -143,7 +142,7 @@ public sealed partial class MorticianRoom {
         throwDelay=7;
         Vector3 p=eye.position,v=eye.forward;
         var end=Physics.Raycast(p,v,out var hit,5,~0,QueryTriggerInteraction.Ignore)?hit.point-v*.11f:p+5*v;
-        if(!InRoom(Ground(end)+Vector3.up)){Notify("Aim at a surface inside the theatre.");throwDelay=0;return;}
+        if(!InRoom(Ground(end)+Vector3.up)){Notify("Aim inside the room with the right stick, then press R1.");throwDelay=0;return;}
         StartCoroutine(Flight(p,Ground(end)+Vector3.up*.05f));
     }
     IEnumerator Flight(Vector3 from,Vector3 to){
@@ -154,5 +153,3 @@ public sealed partial class MorticianRoom {
         cap.gameObject.SetActive(false);if(!dead && !done)Noise(to,cfg.distractionNoise,"Drop");
     }
 }
-
-
