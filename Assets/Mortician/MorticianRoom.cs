@@ -204,6 +204,12 @@ public sealed partial class MorticianRoom:MonoBehaviour {
         Close();Noise(player.position,cfg.wrongInstrument,"Drop");
         Notify("Wrong tool. Stay still, then choose a tool that grips.",4);
     }
+    public void RestoreVictory(){
+        done=true;
+        AudioActive(false);
+        actor.gameObject.SetActive(false);
+        surgeryLamp.intensity=1.7f;
+    }
     void Update(){
         if(done || !player || !actor)return;
         pad=Gamepad.current;
@@ -218,7 +224,7 @@ public sealed partial class MorticianRoom:MonoBehaviour {
         if(now!=inside){
             inside=now;prev=player.position;
             if(inside){
-                if(!hasSpawn){entry=player.position;hasSpawn=true;Notify("Square inspects. R3 crouches. R1 throws a cap to distract it.",8);}
+                if(!hasSpawn){entry=player.position;entry.z=Mathf.Min(entry.z,-7.77f);hasSpawn=true;Notify("Square inspects. R3 crouches. R1 throws a cap to distract it.",8);}
                 else Notify("Recover the tools and return to the blue tray.");
             }else{Close();Duck(false);Vibrate(0);}
             AudioActive(inside);

@@ -32,6 +32,12 @@ public class SafeKeypad : MonoBehaviour
         doorKey.SetActive(false);
 
         targetRotation = safeDoor.localRotation;
+        if (WardProgress.Won(this))
+        {
+            unlocked = true;
+            targetRotation *= Quaternion.Euler(0, openAngle, 0);
+            safeDoor.localRotation = targetRotation;
+        }
     }
 
     void Update()
@@ -67,7 +73,7 @@ public class SafeKeypad : MonoBehaviour
             if (Quaternion.Angle(
                 safeDoor.localRotation, targetRotation) < 1f)
             {
-                if (doorKey != null)
+                if (doorKey != null && !KeyPickup.hasKey)
                     doorKey.SetActive(true);
             }
         }
@@ -119,6 +125,7 @@ public class SafeKeypad : MonoBehaviour
         if (enteredCode == correctCode)
         {
             unlocked = true;
+            WardProgress.Complete(this);
 
             targetRotation = safeDoor.localRotation *
                 Quaternion.Euler(0, openAngle, 0);

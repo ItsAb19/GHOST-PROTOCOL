@@ -63,6 +63,12 @@ public class Room7TestPaper : MonoBehaviour
     private void Awake()
     {
         testPanel.SetActive(false);
+        if (WardProgress.Won(this))
+        {
+            hasPassed = true;
+            if (teacher) teacher.gameObject.SetActive(false);
+            return;
+        }
         if (teacher)
         {
             teacher.Bind(player);
@@ -297,9 +303,9 @@ public class Room7TestPaper : MonoBehaviour
         RestoreControls();
 
         if (hasPassed)
-            onPassed?.Invoke();
+            { WardProgress.Complete(this); onPassed?.Invoke(); }
         else
-            SceneManager.LoadScene(gameObject.scene.path);
+            { WardProgress.RetryScene(); SceneManager.LoadScene(gameObject.scene.path); }
     }
 
     private void OnDisable()

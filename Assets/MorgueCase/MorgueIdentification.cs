@@ -29,6 +29,7 @@ public class MorgueIdentification : MonoBehaviour
         "He was lying beyond the barrier with a broken\nLEFT ankle. We recovered a brass key from his coat.\nHis transfer band was blue."
     };
     void Start(){
+        Solved=WardProgress.Won(this);
         eye=GameObject.FindWithTag("Player").GetComponentInChildren<Camera>();
         encounter = new OrderlyEncounter(this, eye);
         Target=Random.Range(0,3);
@@ -76,7 +77,7 @@ public class MorgueIdentification : MonoBehaviour
             if(back)Open(State.Examine);
             else if(a){
                 if(selected!=Target)Open(State.Attack);
-                else{Solved=true;Open(State.Cleared);onIdentified.Invoke();}
+                else{Solved=true;Open(State.Cleared);WardProgress.Complete(this);onIdentified.Invoke();}
             }
             return;
         }
