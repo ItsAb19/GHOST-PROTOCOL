@@ -39,6 +39,22 @@ public sealed class WardProgress : MonoBehaviour
     [Range(0,1)] public float volume=.54f;
     public float closeSeconds=.16f;
     static WardProgress current;
+    readonly WardEscape escape = new WardEscape();
+    void Start() => escape.Install(this);
+#if UNITY_EDITOR
+    [UnityEditor.MenuItem("Tools/Ghost Protocol/Give Player All Keys", true)]
+    static bool CanGrantKeys() => Application.isPlaying && current != null;
+    [UnityEditor.MenuItem("Tools/Ghost Protocol/Give Player All Keys")]
+    static void GrantKeys(){
+        if(!CanGrantKeys())return;
+        current.keyRing.GiveAllForTesting();
+        Debug.Log("All eight puzzle keys and the assembled brass key granted for this scene. Press Square at the main entrance to insert the keys. Press Square again after unlocking all nine.",current);
+    }
+#endif
+    readonly WardKeyRing keyRing = new WardKeyRing();
+    public static void AwardKey(string id){
+        if(current && wins.Add(id))current.keyRing.Award(id);
+    }
     SeveredHunt hunt;
     public void Shock(){shake=.14f;}
     public static bool Interact=>Gamepad.current?.buttonWest.wasPressedThisFrame==true||Keyboard.current?.eKey.wasPressedThisFrame==true;
@@ -89,7 +105,7 @@ public sealed class WardProgress : MonoBehaviour
     void Clear(Room room){
         room.cleared=true;
         room.locked=false;
-        wins.Add(room.id);
+        AwardKey(room.id);
         changed=room.floor;
         pulse=1;
         foreach(var g in room.exits){
@@ -114,7 +130,11 @@ public sealed class WardProgress : MonoBehaviour
             g.from=g.opening;
         }
     }
+    bool CanShowHud => Time.timeScale>0 && player.enabled && player.GetComponent<PlayerMovement>().enabled;
     void Update(){
+        bool visible=CanShowHud;
+        keyRing.UpdateInput(visible);
+        escape.Tick(this,eye,keyRing,wins,hunt,visible);
         if(eye && offset!=Vector3.zero){eye.localPosition-=offset;offset=Vector3.zero;}
     }
     void LateUpdate(){
@@ -160,7 +180,7 @@ public sealed class WardProgress : MonoBehaviour
         }
     }
     void StopMotor(){if(rumble!=null&&rumble.added)rumble.SetMotorSpeeds(0,0);rumble=null;}
-    void OnDisable(){StopMotor();if(eye)eye.localPosition-=offset;offset=Vector3.zero;}
+    void OnDisable(){escape.Leave();StopMotor();if(eye)eye.localPosition-=offset;offset=Vector3.zero;}
     void Animate(Gate g,float dt){
         float old=g.opening;
         if(g.slamming){
@@ -233,12 +253,14 @@ public sealed class WardProgress : MonoBehaviour
         Mark(g,q.GetComponent<MeshRenderer>(),pool,true);
     }
     void OnDestroy(){
+        escape.Dispose();
+        keyRing.Dispose();
         foreach(var r in rooms)foreach(var g in r.exits)
             if(g.stains!=null)foreach(var mat in g.stains)Destroy(mat);
     }
-    static void Fill(Rect rect,Color color){GUI.color=color;GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=Color.white;}
+    internal static void Fill(Rect rect,Color color){GUI.color=color;GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=Color.white;}
     void OnGUI(){
-        if(Time.timeScale<=0||!player.enabled||!player.GetComponent<PlayerMovement>().enabled)return;
+        if(escape.Draw() || !CanShowHud)return;
         if(title==null){
             title=new GUIStyle(GUI.skin.label){fontSize=13,fontStyle=FontStyle.Bold};
             label=new GUIStyle(GUI.skin.label){fontSize=15};
@@ -248,8 +270,8 @@ public sealed class WardProgress : MonoBehaviour
         float s=Mathf.Clamp(Screen.height/940f,.85f,2);
         GUI.matrix=Matrix4x4.Scale(new Vector3(s,s,1));
         float x=Screen.width/s-304;
-        Fill(new Rect(x,23,280,65+25*floors.Length),new Color(.037f,.028f,.028f,.82f));
-        Fill(new Rect(x,23,3,65+25*floors.Length),new Color(.46f,.052f,.067f));
+        Fill(new Rect(x,23,280,35+25*floors.Length),new Color(.037f,.028f,.028f,.82f));
+        Fill(new Rect(x,23,3,35+25*floors.Length),new Color(.46f,.052f,.067f));
         title.normal.textColor=new Color(.8f,.57f,.51f);
         GUI.Label(new Rect(x+16,30,240,22),"O B J E C T I V E S",title);
         float y=54;
@@ -267,7 +289,7 @@ public sealed class WardProgress : MonoBehaviour
             }
             y+=25;
         }
-        if(hunt)hunt.Row(x,y,label,tally);
+        keyRing.Draw(wins,hunt,s);
         GUI.matrix=matrix;
     }
 }

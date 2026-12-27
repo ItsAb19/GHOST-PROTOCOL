@@ -167,6 +167,7 @@ public sealed class TVAnomaly : MonoBehaviour
         if(++round<3){Study();return;}
         mode=Mode.Cleared;elapsed=0;
         cleared=true;reward.enabled=true;
+        WardProgress.AwardKey("signal");
         hum.Stop();feed.Capture();Restore();
     }
 

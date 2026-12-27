@@ -33,7 +33,9 @@ public sealed class SeveredHunt:MonoBehaviour {
     Vector3 home,spawn,baseEye,attackFrom;
     Quaternion baseRotation;
     Light flicker;
-    float age,bounce,beat,grit,toastUntil,oldTime,clipPlane;
+    float age,bounce,beat,floorY,toastUntil,oldTime,clipPlane;
+    [Min(.1f)] public float explosionDelay=1.25f;
+    AudioClip sobbing;
     bool moved,notified;
     string toast;
     Camera cam;
@@ -69,6 +71,8 @@ public sealed class SeveredHunt:MonoBehaviour {
     void Say(string s,float duration=1.5f){toast=s;toastUntil=Time.unscaledTime+duration;}
     public void Enter(KeyTrial trial,WardProgress.Gate entry){
         if(state!=Phase.Idle||WardProgress.Won(trial))return;
+        floorY=entry.threshold.position.y-1.07f;
+        if(!sobbing)sobbing=Resources.Load<AudioClip>("GPSevered/Sobbing");
         active=trial;toastUntil=0;spawn=player.transform.position;
         var local=entry.threshold.InverseTransformPoint(spawn);
         if(local.z<.9f)spawn+=entry.threshold.forward*(.9f-local.z);
@@ -76,11 +80,11 @@ public sealed class SeveredHunt:MonoBehaviour {
         Begin();
     }
     void Begin(){
-        state=Phase.Search;remaining=seconds;age=beat=grit=bounce=0;target=null;notified=false;
-        head.gameObject.SetActive(true);home=active.watchPoint;head.position=home;
+        state=Phase.Search;remaining=seconds;age=beat=0;bounce=.5f;target=null;notified=false;
+        head.gameObject.SetActive(true);home=active.watchPoint;head.position=new Vector3(home.x,floorY+1.47f,home.z);
         head.rotation=Quaternion.LookRotation(home-eye.position);
         flicker.color=Color.Lerp(new Color(.82f,.95f,1),Color.HSVToRGB(active.index/6f,.65f,1),.42f);
-        effect.pitch=1;voice.clip=breath;voice.volume=.42f;voice.loop=true;voice.Play();
+        effect.pitch=1;voice.clip=sobbing?sobbing:laugh;voice.volume=.55f;voice.loop=true;voice.Play();
         faceRenderer.SetBlendShapeWeight(0,0);
     }
     void Update(){
@@ -90,7 +94,7 @@ public sealed class SeveredHunt:MonoBehaviour {
             age+=Time.deltaTime;
             head.position=attackFrom+Random.insideUnitSphere*.049f;
             faceRenderer.SetBlendShapeWeight(0,100);
-            if(age>.52f)Explode();
+            if(age>=explosionDelay)Explode();
             return;
         }
         if(state==Phase.Idle){
@@ -125,20 +129,21 @@ public sealed class SeveredHunt:MonoBehaviour {
             Say("Key fragment collected   "+Count+" / "+Total);
             if(done){
                 state=Phase.Victory;age=0;attackFrom=head.position;
-                voice.Stop();heart.Stop();effect.Stop();effect.PlayOneShot(scream,.34f);
+                voice.Stop();heart.Stop();effect.Stop();effect.pitch=1;effect.PlayOneShot(sobbing?sobbing:laugh,.45f);
                 return;
             }
         }
-        if(p>=.25f&&!notified){
-            notified=true;voice.clip=whisper;voice.Play();
+        if(p>=.38f&&!notified){
+            notified=true;
+            voice.PlayOneShot(laugh,.95f);
         }
-        if(p>.25f&&(grit-=dt)<=0){effect.PlayOneShot(grind,.19f);grit=2.32f;}
         if(p>.5f&&(beat-=dt)<=0){heart.PlayOneShot(pulse,.28f+p*.14f);beat=Mathf.Lerp(.89f,.34f,(p-.5f)*2);}
-        if(p>=.5f&&p<.75f&&voice.clip!=laugh){voice.clip=laugh;voice.volume=.59f;voice.loop=false;voice.Play();}
-        if(p>=.75f&&voice.clip!=scream){voice.clip=scream;voice.volume=.34f;voice.loop=true;voice.Play();}
-        float prev=bounce;bounce+=dt*Mathf.Lerp(3.9f,9,p);
-        if(Mathf.FloorToInt(prev/6.283185f)<Mathf.FloorToInt(bounce/6.283185f)){
-            effect.pitch=Random.Range(.84f,1.06f);effect.PlayOneShot(flesh,.26f);
+        // Resolve the landing on a rendered frame so contact and sound coincide.
+        bounce+=dt*Mathf.Lerp(.84f,1.42f,p);
+        if(bounce>=1f){
+            bounce=0;
+            effect.pitch=Random.Range(.89f,1.03f);
+            effect.PlayOneShot(flesh,.29f);
         }
         flicker.intensity=p<.25f?.47f:Mathf.Sin(age*12)> .84f?.08f:.71f;
         Vector3 to=home-eye.position;if(to.sqrMagnitude<.001f)to=eye.forward;
@@ -147,8 +152,15 @@ public sealed class SeveredHunt:MonoBehaviour {
         Vector3 dir=Vector3.Slerp(to.normalized,(eye.forward+eye.right*.68f+Vector3.up*.21f).normalized,Mathf.InverseLerp(.65f,.92f,p));
         float range=Mathf.Lerp(Mathf.Max(1.3f,to.magnitude),1.05f,chase);
         if(Physics.SphereCast(eye.position,.18f,dir,out var hit,range,walls,QueryTriggerInteraction.Ignore)&&hit.collider!=player)range=Mathf.Max(.65f,hit.distance-.04f);
-        Vector3 dest=eye.position+dir*range+Vector3.up*(.115f*(1-Mathf.Cos(bounce)));
-        head.position=Vector3.MoveTowards(head.position,dest,dt*(2+p*6));
+        Vector3 dest=eye.position+dir*range;
+        dest.y=head.position.y;
+        Vector3 next=Vector3.MoveTowards(head.position,dest,dt*(2+p*6));
+        float ground=floorY;
+        if(Physics.Raycast(new Vector3(next.x,floorY+.14f,next.z),Vector3.down,out var floorHit,.3f,walls,QueryTriggerInteraction.Ignore)
+            &&floorHit.normal.y>.8f&&floorHit.collider!=player)ground=floorHit.point.y;
+        float lift=4f*bounce*(1f-bounce);
+        next.y=ground+.29f+lift*Mathf.Lerp(1.18f,1.42f,p);
+        head.position=next;
         float panic=Mathf.InverseLerp(.49f,1,p);
         head.rotation=Quaternion.Slerp(head.rotation,Quaternion.LookRotation(head.position-eye.position)*Quaternion.Euler(6*panic*Mathf.Sin(age*31),0,Mathf.Sin(age*2+active.index)*9+panic*22*Mathf.Sin(age*33)),dt*(6+panic*30));
         faceRenderer.SetBlendShapeWeight(0,panic*(72+27*Mathf.Sin(35*age)));
@@ -158,7 +170,7 @@ public sealed class SeveredHunt:MonoBehaviour {
         attackFrom=head.position;baseEye=eye.localPosition;baseRotation=eye.localRotation;
         clipPlane=cam.nearClipPlane;cam.nearClipPlane=.022f;
         moved=movement.enabled;movement.enabled=false;oldTime=Time.timeScale;Time.timeScale=0;
-        heart.Stop();voice.Stop();effect.Stop();ui.PlayOneShot(scream,.47f);ui.PlayOneShot(flesh,.32f);
+        heart.Stop();voice.Stop();effect.Stop();ui.PlayOneShot(laugh,.53f);ui.PlayOneShot(flesh,.32f);
     }
     void Scare(){
         age+=Time.unscaledDeltaTime;

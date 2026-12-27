@@ -301,6 +301,7 @@ public sealed partial class MusicalChairs : MonoBehaviour
         {
             ResetRoom(false);
             phase = Phase.Won;
+            WardProgress.AwardKey("chairs");
             timer = 3;
         }
     }
