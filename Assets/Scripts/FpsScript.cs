@@ -15,6 +15,66 @@ public class PlayerMovement : MonoBehaviour
     private bool isSprinting;
     [System.NonSerialized] public float theatreSpeed;
 
+    // Cross is reserved for the courtyard run. Indoor interactions keep their original bindings.
+    private bool courtyardRun;
+    private int runStartedFrame;
+    private float defaultStep, bufferedJump, grace;
+    private const float JumpGravity = 23f;
+    private const float JumpSpeed = 7.85f;
+
+    internal bool Jumping { get; private set; }
+    internal bool Sprinting => isSprinting;
+    internal void ResumeSprint(bool sprint) => isSprinting = sprint;
+
+    internal void SetCourtyardRun(bool active)
+    {
+        if (active == courtyardRun) return;
+        courtyardRun = active;
+        if (active)
+        {
+            runStartedFrame = Time.frameCount;
+            defaultStep = controller.stepOffset;
+            controller.stepOffset = 0;
+        }
+        else
+        {
+            if (controller) controller.stepOffset = defaultStep;
+            if (Jumping) verticalSpeed = Mathf.Min(0, verticalSpeed);
+            Jumping = false;
+            bufferedJump = grace = 0;
+        }
+    }
+
+    private void RunOutside(Vector3 horizontal, float dt)
+    {
+        // Resolve the arc in short steps so a low frame rate cannot skip the front rail.
+        while (dt > 0)
+        {
+            float step = Mathf.Min(dt, 1f / 90f);
+            dt -= step;
+            if (controller.isGrounded && verticalSpeed <= 0)
+            {
+                grace = .085f;
+                Jumping = false;
+                verticalSpeed = -2;
+            }
+            if (bufferedJump > 0 && grace > 0 && !Jumping)
+            {
+                verticalSpeed = JumpSpeed;
+                Jumping = true;
+                bufferedJump = grace = 0;
+            }
+            float dy = step * (verticalSpeed - .5f * JumpGravity * step);
+            verticalSpeed -= JumpGravity * step;
+            var flags = controller.Move(horizontal * step + Vector3.up * dy);
+            if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0) verticalSpeed = 0;
+            if ((flags & CollisionFlags.Below) != 0 && verticalSpeed <= 0) Jumping = false;
+            grace -= step;
+            bufferedJump -= step;
+        }
+    }
+
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
@@ -32,6 +92,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void OnDisable()
     {
+        if (courtyardRun) { SetCourtyardRun(false); verticalSpeed = 0; }
         isSprinting = false;
     }
 
@@ -42,6 +103,8 @@ public class PlayerMovement : MonoBehaviour
 
         if (pad != null)
         {
+            if (courtyardRun && Time.frameCount != runStartedFrame && Time.timeScale > 0 && pad.buttonSouth.wasPressedThisFrame)
+                bufferedJump = .135f;
             Look(pad.rightStick.ReadValue());
             moveInput = pad.leftStick.ReadValue();
             if (pad.leftStickButton.wasPressedThisFrame)
@@ -73,6 +136,12 @@ public class PlayerMovement : MonoBehaviour
     {
         stick = Vector2.ClampMagnitude(stick, 1f);
         Vector3 direction = transform.right * stick.x + transform.forward * stick.y;
+
+        if (courtyardRun)
+        {
+            RunOutside(direction * speed, Time.deltaTime);
+            return;
+        }
 
         if (controller.isGrounded && verticalSpeed < 0f)
         {

@@ -166,6 +166,113 @@ internal sealed class WardCourtyard
         }
     }
 
+    internal static readonly float[] Hurdles={13.65f,21.45f};
+    const float Lane=2.76f;
+    internal const float RailHeight=.83f;
+
+    // The player's route and the animal's vaults share the same obstacle centres.
+    internal static float Vault(float z){
+        float best=0;
+        foreach(float centre in Hurdles){
+            float u=(z-centre)/2.35f;
+            best=Mathf.Max(best,1-u*u);
+        }
+        return best;
+    }
+
+    internal static float NextRail(float z){
+        foreach(float centre in Hurdles)if(z<centre)return centre-z;
+        return float.PositiveInfinity;
+    }
+
+    // Solid mesh wings funnel the player onto the lit crossing. A single low box
+    // covers the rails and casters so the controller can't snag between parts.
+    void Blockade(Transform parent,float z,bool carts){
+        var root=new GameObject(carts?"Triage — abandoned trolleys":"Isolation — pipe barricade").transform;
+        root.SetParent(parent,false);
+        root.localPosition=Z*z;
+        Solid(root,U*(RailHeight*.5f),new Vector3(2*Lane,RailHeight,.51f));
+        var rust=new Color32(129,72,47,255);
+        var enamel=new Color32(142,173,158,255);
+        var amber=new Color32(241,166,47,255);
+        var stripe=new Color32(215,181,99,255);
+        var origin=Z*z;
+        for(int side=-1;side<=1;side+=2){
+            float w=HalfWidth-Lane;
+            var mid=X*(side*(Lane+.5f*w));
+            Solid(root,mid+U*1.23f,new Vector3(w,2.46f,.46f));
+            var wall=origin+mid;
+            for(int i=0;i<3;i++)
+                Box(wall+U*(.18f+i*1.02f),w,.105f,.15f,iron,7);
+            for(int i=0;i<=22;i++){
+                var p=wall+X*((i/22f-.5f)*w);
+                bool pillar=i%11==0;
+                float rad=pillar?.078f:.025f;
+                Rod(p,p+U*(pillar?2.46f:2.29f),rad,rad,pillar?rust:iron,6);
+            }
+            for(int i=-1;i<=1;i+=2){
+                var p=wall+X*(w*.49f*i)-Z*.075f;
+                Rod(p+U*.2f,p-X*(w*.49f*i)+U*2.19f,.031f,.031f,iron);
+            }
+            var entry=origin+X*(side*Lane);
+            Box(entry+U*1.21f,.164f,2.42f,.27f,rust);
+            Box(entry+U*1.26f-Z*.14f,.116f,.43f,.024f,red,3);
+            Box(entry+U*1.51f-Z*.1f,.21f,.057f,.19f,dark);
+            Box(entry+U*.948f,.18f,.106f,.3f,iron);
+        }
+        if(carts){
+            for(int cart=-1;cart<=1;cart++){
+                var c=origin+X*(cart*1.835f);
+                Box(c+U*.609f,1.806f,.086f,.51f,iron,7);
+                Box(c+U*.702f,1.72f,.112f,.478f,enamel);
+                Box(c+U*.175f,1.56f,.045f,.353f,rust);
+                for(int end=-1;end<=1;end+=2){
+                    var frame=c+X*(end*.758f);
+                    for(int edge=-1;edge<=1;edge+=2){
+                        var leg=frame+Z*(edge*.186f);
+                        Rod(leg+U*.092f,leg+U*.798f,.028f,.028f,enamel,8,7);
+                        Rod(leg+U*.083f-Z*.029f,leg+U*.083f+Z*.029f,.078f,.078f,dark,12);
+                        Box(leg+U*.09f,.069f,.069f,.075f,iron);
+                    }
+                    Rod(frame+U*.797f-Z*.186f,frame+U*.797f+Z*.186f,.027f,.027f,enamel);
+                    Rod(frame+U*.203f-Z*.18f,c+U*.59f-Z*.18f,.021f,.021f,iron);
+                }
+                // Red enamel medical crosses on the footboards.
+                Box(c+U*.445f-Z*.205f,.365f,.295f,.025f,enamel);
+                Box(c+U*.445f-Z*.223f,.18f,.055f,.016f,red,3);
+                Box(c+U*.445f-Z*.223f,.055f,.18f,.016f,red,3);
+            }
+        }else{
+            for(int i=0;i<3;i++){
+                var p=origin+U*(.166f+i*.238f);
+                Rod(p-X*Lane,p+X*Lane,.124f,.124f,i==1?iron:rust,12,7);
+                for(int j=-2;j<=2;j++){
+                    var band=p+X*(j*1.16f);
+                    Rod(band-X*.061f,band+X*.061f,.143f,.143f,iron,10);
+                }
+            }
+            for(int i=-2;i<=2;i++){
+                Box(origin+X*(i*1.16f)+U*.36f,.108f,.72f,.434f,dark);
+                Box(origin+X*(i*1.16f)+U*.249f-Z*.229f,.083f,.25f,.022f,amber,3);
+            }
+        }
+        Box(origin+U*.761f,2*Lane,.134f,.52f,dark);
+        for(int i=0;i<22;i++){
+            var p=origin+X*(-Lane+.25f*i)+U*.7f-Z*.263f;
+            var slash=X*.086f+U*.121f;
+            Quad(p,p+slash,p+slash+X*.122f,p+X*.122f,carts?stripe:amber,3);
+        }
+        // Reflective upward chevrons can be read before the bottom of the rail leaves view.
+        for(int i=-1;i<=1;i++){
+            var tip=origin+X*(i*1.8f)+U*.008f-Z*1.87f;
+            for(int s=-1;s<=1;s+=2){
+                var tail=tip+X*(s*.32f)-Z*.39f;
+                Quad(tip,tail,tail-Z*.118f,tip-Z*.118f,stripe,3);
+            }
+        }
+    }
+
+
     void Chair(Transform parent){
         var chair=GameObject.Find("WheelChair") ?? GameObject.Find("WheelChair (1)");
         if(!chair || !chair.TryGetComponent<MeshCollider>(out var collider))return;
@@ -193,7 +300,8 @@ internal sealed class WardCourtyard
         Box(new Vector3(.33f,4.19f,5.9f),.64f,.13f,.37f,dark);
         Box(new Vector3(.33f,4.10f,5.9f),.56f,.058f,.3f,glow,4);
         Chair(parent);
-        // Keep the middle open for the chase. Recessed memorial lights lead to the gate.
+        for(int i=0;i<Hurdles.Length;i++)Blockade(parent,Hurdles[i],i==0);
+        // Recessed memorial lights lead to the gate.
         for(int i=0;i<5;i++){
             float z=8+i*4.25f;
             for(int side=-1;side<=1;side+=2){

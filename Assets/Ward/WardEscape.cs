@@ -205,7 +205,9 @@ internal sealed partial class WardEscape
         if(!hardware || !hardware.isSupported)hardware=Shader.Find("Sprites/Default");
         if(!hardware){Debug.LogError("Missing WardHardware shader",ward);return;}
         entrance=door.transform;
-        scream=Resources.Load<AudioClip>("Mortician/Shriek");
+        LoadPatient();
+        howl=Resources.Load<AudioClip>("Patient17Howl");
+        snarl=Resources.Load<AudioClip>("Patient17Snarl");
         footstep=Resources.Load<AudioClip>("Mortician/Step");
         impact=Resources.Load<AudioClip>("Mortician/Drop");
         creak=Resources.Load<AudioClip>("WardHingeCreak");
@@ -242,7 +244,7 @@ internal sealed partial class WardEscape
     int slot=-1;
     float swing;
     bool opening,gatePrompt;
-    enum ExitStage { Doors, Slam, Yard, Caught, Gate, GateClosing, Reveal, Returned }
+    enum ExitStage { Doors, Slam, Yard, Ambush, Caught, Gate, GateClosing, Reveal, Returned }
     ExitStage stage;
     float slamTime,gateProgress,gateClosing;
     Vector3 lastGatePosition;
@@ -270,6 +272,27 @@ internal sealed partial class WardEscape
         return Mathf.Abs(z-.09367f)<.001f || Mathf.Abs(z-.05729f)<.001f ||
                Mathf.Abs(z-.03176f)<.001f || Mathf.Abs(z-.00561f)<.001f;
     }
+#if UNITY_EDITOR
+    internal void OpenForTesting(){
+        // Start may still be pending. Never rewind a chase or rebuild a live courtyard.
+        if(!mount || opening || stage!=ExitStage.Doors)return;
+        if(!BuildDoors())return;
+        Leave();
+        sound.Stop();
+        // Detached hardware survives the lock parent during a normal unlock.
+        foreach(var fallenLock in fallen)
+            if(fallenLock)fallenLock.gameObject.SetActive(false);
+        if(fasteners)fasteners.gameObject.SetActive(false);
+        releaseAt=-1;
+        mount.gameObject.SetActive(false);
+        near=false;
+        opening=true;
+        swing=1;
+        SetDoors(99);
+    }
+#endif
+
+
     bool BuildDoors(){
         original=entrance.GetComponent<MeshRenderer>();
         originalSolid=entrance.GetComponent<MeshCollider>();
@@ -396,8 +419,11 @@ internal sealed partial class WardEscape
                     stage=ExitStage.Yard;
                 }
                 break;
+            case ExitStage.Ambush:
+                Ambush(ward,eye,pad);
+                break;
             case ExitStage.Caught:
-                if(Time.time>=retryAt)ResetChase(ward);
+                UpdatePounce(ward);
                 break;
             case ExitStage.Yard:
                 gatePrompt=visible && WardCourtyard.AtGate(p) && Vector3.Dot(eye.forward,entrance.forward)>.3f;
@@ -414,8 +440,10 @@ internal sealed partial class WardEscape
                 break;
             case ExitStage.Gate:
                 if(pursuer){
-                    Vector3 stop=new Vector3(0,.01f,WardCourtyard.GateZ-.84f);
-                    pursuer.localPosition=Vector3.MoveTowards(pursuer.localPosition,stop,Time.deltaTime*4.9f);
+                    Vector3 stop=new Vector3(0,.002f,WardCourtyard.GateZ-GateDepth);
+                    var ground=pursuer.localPosition;
+                    ground.y=stop.y;
+                    MovePatient(Vector3.MoveTowards(ground,stop,Time.deltaTime*5.65f),ward);
                     pursuer.localRotation=Quaternion.identity;
                 }
                 if(gateProgress<1){
@@ -468,23 +496,17 @@ internal sealed partial class WardEscape
         initialFov=lens.fieldOfView;
         revealTime=0;
 
-        // Project a sightline through the gap between the third and fourth bars.
-        // Adjust for players walking along either edge of the path.
-        Vector3 cameraPos=entrance.InverseTransformPoint(eye.position);
-        float gap=(cameraPos.x<0?-1:1)*.423f;
-        float plane=WardCourtyard.GateZ;
-        float faceX=gap+(gap-cameraPos.x)*.63f/Mathf.Max(.1f,cameraPos.z-plane);
-        faceTarget=entrance.TransformPoint(faceX,2.19f,plane-.63f);
+        // Keep both claws centred on their pickets. Frame the actual eye line.
+        if(pursuer){
+            pursuer.gameObject.SetActive(false);
+            Object.Destroy(pursuer.gameObject);
+        }
+        watcher=Monster(true);
+        var anchor=new Vector3(GateCentre,0,WardCourtyard.GateZ-GateDepth);
+        if(watcher)watcher.localPosition=anchor;
+        faceTarget=entrance.TransformPoint(anchor+new Vector3(-.005f,2.122f,.614f));
         var direction=Vector3.ProjectOnPlane(faceTarget-eye.position,Vector3.up);
         finalYaw=Quaternion.LookRotation(direction,Vector3.up);
-        if(pursuer)Object.Destroy(pursuer.gameObject);
-        watcher=Monster(true);
-        if(!watcher)return;
-        watcher.name="The Orderly - beyond the bars";
-        watcher.localScale=Vector3.one*.93f;
-        watcher.rotation=Quaternion.LookRotation(-direction,Vector3.up);
-        watcher.position=faceTarget-watcher.TransformVector(new Vector3(-.014f,2.35f,.14f));
-        MakeGrips();
     }
 
     void UpdateReveal(Transform eye,WardProgress ward){
@@ -498,8 +520,9 @@ internal sealed partial class WardEscape
         float focusAmount=Mathf.SmoothStep(0,1,(revealTime-.49f)/1.04f);
         lens.fieldOfView=Mathf.Lerp(initialFov,Mathf.Min(43,initialFov),focusAmount);
         Rattle(ward);
-        if(revealTime>=3.38f){
+        if(revealTime>=Mathf.Max(3.38f,.78f+(howl?howl.length:0f))){
             GateAngle(0);
+            if(watcherFinish)watcherFinish.SetFloat("_Pull",0);
             escaped=true;
             finished=Time.unscaledTime;
         }
@@ -512,8 +535,8 @@ internal sealed partial class WardEscape
             lens.transform.localRotation=initialPitch;
             lens.fieldOfView=initialFov;
         }
-        foreach(var grip in grips)if(grip)Object.Destroy(grip.gameObject);
         if(watcher)Object.Destroy(watcher.gameObject);
+        patientRig=null;
         viewer=null;
     }
 
@@ -561,6 +584,9 @@ internal sealed partial class WardEscape
     }
 
     public void Leave(){
+        if(movement)movement.SetCourtyardRun(false);
+        if(stage==ExitStage.Caught)ClearCapture();
+        if(stage==ExitStage.Ambush){EndAmbush();BeginHunt();}
         if(slot<0)return;
         if(key)key.gameObject.SetActive(false);
         if(cores[slot] && !Unlocked)cores[slot].localRotation=Quaternion.identity;
@@ -695,6 +721,12 @@ internal sealed partial class WardEscape
         }
         if(opening){
             Outside(ward,eye,pad,visible && !ring.IsOpen);
+            // The pounce evaluates its pose first, then aims the camera at the skinned head.
+            if(stage!=ExitStage.Caught)patientRig?.Tick();
+            bool running=stage==ExitStage.Yard && pursuer && courtyard!=null;
+            railDistance=running?WardCourtyard.NextRail(entrance.InverseTransformPoint(ward.player.bounds.center).z):float.PositiveInfinity;
+            movement.SetCourtyardRun(running && (railDistance<6.8f || movement.Jumping));
+            needsJump=running && railDistance<4.9f && !movement.Jumping;
             return;
         }
         var delta=mount.TransformPoint(0,1.16f,0)-eye.position;
@@ -757,6 +789,7 @@ internal sealed partial class WardEscape
     }
 
     public bool Draw(){
+        if(stage==ExitStage.Ambush)return true;
         bool chasing=stage==ExitStage.Yard && pursuer && !gatePrompt;
         bool caught=stage==ExitStage.Caught;
         if(!chasing && !caught && !near && !gatePrompt && !escaped && slot<0)return false;
@@ -765,13 +798,16 @@ internal sealed partial class WardEscape
         caption ??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
         float w=Screen.width,h=Screen.height;
         float s=Mathf.Min(w/700f,h/780f);
-        if(caught || chasing){
-            if(caught)WardProgress.Fill(new Rect(0,0,w,h),new Color(.065f,.003f,.002f,.96f));
+        if(caught)DrawPounce(w,h,s);
+        else if(chasing){
             caption.fontSize=Mathf.RoundToInt(18*s);
             caption.normal.textColor=new Color(1,.84f,.7f);
-            var banner=new Rect(w*.5f-195*s,caught?h*.5f:h*.78f,390*s,42*s);
+            var banner=new Rect(w*.5f-195*s,h*.78f,390*s,42*s);
             WardProgress.Fill(banner,new Color(.04f,.008f,.008f,.88f));
-            GUI.Label(banner,caught?"Caught   /   Retrying courtyard":"RUN TO THE GATE     /     L3 to sprint",caption);
+            bool takeoff=needsJump && railDistance<(movement.Sprinting?3.35f:1.87f);
+            if(takeoff)caption.normal.textColor=new Color(1,.78f,.29f);
+            GUI.Label(banner,takeoff?"Cross (×)   /   JUMP NOW":needsJump?
+                "Barrier ahead    /    Cross (×) to jump":"RUN TO THE GATE     /     L3 to sprint",caption);
         }
         else if(slot>=0)DrawInsertion(w,h);
         else if(escaped){
@@ -802,6 +838,7 @@ internal sealed partial class WardEscape
         if(original)original.enabled=true;
         if(originalSolid)originalSolid.enabled=true;
         if(assembly)Object.Destroy(assembly.gameObject);
+        if(impactShade)Object.Destroy(impactShade);
         courtyard?.Dispose();
         if(sound)Object.Destroy(sound.gameObject);
         if(mount)Object.Destroy(mount.gameObject);

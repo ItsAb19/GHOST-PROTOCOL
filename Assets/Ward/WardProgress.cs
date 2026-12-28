@@ -40,8 +40,36 @@ public sealed class WardProgress : MonoBehaviour
     public float closeSeconds=.16f;
     static WardProgress current;
     readonly WardEscape escape = new WardEscape();
-    void Start() => escape.Install(this);
+    void Start(){
+        escape.Install(this);
 #if UNITY_EDITOR
+        if(OpenOnPlay)escape.OpenForTesting();
+#endif
+    }
+#if UNITY_EDITOR
+    const string OpenMenu="Tools/Ghost Protocol/Start With Escape Doors Open";
+    const string OpenPref="GhostProtocol.Ward.OpenEscapeDoors";
+    static bool OpenOnPlay => UnityEditor.SessionState.GetBool(OpenPref,false);
+
+    [UnityEditor.MenuItem(OpenMenu,true)]
+    static bool CheckOpenMenu(){
+        UnityEditor.Menu.SetChecked(OpenMenu,OpenOnPlay);
+        return true;
+    }
+
+    [UnityEditor.MenuItem(OpenMenu)]
+    static void ToggleOpenDoors(){
+        bool enabled=!OpenOnPlay;
+        UnityEditor.SessionState.SetBool(OpenPref,enabled);
+        UnityEditor.Menu.SetChecked(OpenMenu,enabled);
+        if(enabled && Application.isPlaying && current)
+            current.escape.OpenForTesting();
+        Debug.Log(enabled
+            ? "Escape doors start open for Play Mode in this editor session. Switch this option off to restore the locks."
+            : "Normal locks restored for the next Play Mode run.");
+    }
+
+
     [UnityEditor.MenuItem("Tools/Ghost Protocol/Give Player All Keys", true)]
     static bool CanGrantKeys() => Application.isPlaying && current != null;
     [UnityEditor.MenuItem("Tools/Ghost Protocol/Give Player All Keys")]
@@ -132,10 +160,10 @@ public sealed class WardProgress : MonoBehaviour
     }
     bool CanShowHud => Time.timeScale>0 && player.enabled && player.GetComponent<PlayerMovement>().enabled;
     void Update(){
+        if(eye && offset!=Vector3.zero){eye.localPosition-=offset;offset=Vector3.zero;}
         bool visible=CanShowHud;
         keyRing.UpdateInput(visible);
         escape.Tick(this,eye,keyRing,wins,hunt,visible);
-        if(eye && offset!=Vector3.zero){eye.localPosition-=offset;offset=Vector3.zero;}
     }
     void LateUpdate(){
         float dt=Time.deltaTime;
@@ -180,7 +208,7 @@ public sealed class WardProgress : MonoBehaviour
         }
     }
     void StopMotor(){if(rumble!=null&&rumble.added)rumble.SetMotorSpeeds(0,0);rumble=null;}
-    void OnDisable(){escape.Leave();StopMotor();if(eye)eye.localPosition-=offset;offset=Vector3.zero;}
+    void OnDisable(){if(eye)eye.localPosition-=offset;offset=Vector3.zero;escape.Leave();StopMotor();}
     void Animate(Gate g,float dt){
         float old=g.opening;
         if(g.slamming){
