@@ -13703,17 +13703,18 @@ MonoBehaviour:
   entry: {fileID: 8606311150561899609}
   feedTemplate: {fileID: 5992868273717989919, guid: b6744839feb2ec642be0efeb1bd16471, type: 3}
   reward: {fileID: 2104413875}
+  receiverModel: {fileID: 1993608188771188032, guid: 2f6b5402acaac7e45a0b798395dd250b, type: 3}
   tubeShader: {fileID: 4800000, guid: e1b24d40de2b15043acb95616b1d18cc, type: 3}
   surfaceShader: {fileID: 4800000, guid: d91db9e926ac1c7499f2f46fdc07fa31, type: 3}
   buzz: {fileID: 8300000, guid: 2d17f5637e8cd9447b13a96b1218bf54, type: 3}
   click: {fileID: 8300000, guid: 94bd4fe46a5ea2446a4bf126a9d4497f, type: 3}
-  knock: {fileID: 8300000, guid: 9f659e31857c02344827def78cc6e902, type: 3}
-  glass: {fileID: 8300000, guid: 73cb3b8afea36004dbba904fdd093670, type: 3}
+  knock: {fileID: 8300000, guid: 2fb4f220a30e4de2887c58f48ecc8567, type: 3}
+  glass: {fileID: 8300000, guid: 6628344e970846bc840f2f530a27b2f0, type: 3}
   scrape: {fileID: 8300000, guid: 4f78aaa712e3bef4bbd6906c4a3cee06, type: 3}
-  joint: {fileID: 8300000, guid: ddf51a96c06be1641a5ea07e97b5286b, type: 3}
+  joint: {fileID: 8300000, guid: 859d7656dc014d898ae2674ac21ea475, type: 3}
   breath: {fileID: 8300000, guid: 500c674faba46b34c96cc75c79cfa7c7, type: 3}
   step: {fileID: 8300000, guid: ea3270f28d944b94d870dd6e571ae3dd, type: 3}
-  scream: {fileID: 8300000, guid: 05b2d25c39b806a48b6269ab942e562c, type: 3}
+  scream: {fileID: 8300000, guid: d5f5d9e4cccb4c638688d52b05b03caa, type: 3}
 --- !u!1 &498312019
 GameObject:
   m_ObjectHideFlags: 0

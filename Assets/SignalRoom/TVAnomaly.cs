@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using GhostSignal;
 using Change = GhostSignal.RoomSignal.Change;
@@ -11,6 +12,10 @@ public sealed class TVAnomaly : MonoBehaviour
     public Transform office, television, entry;
     public Transform feedTemplate;
     public DoubleDoor reward;
+    public GameObject receiverModel;
+    float dialAngle, settle;
+    GUIStyle caption;
+    static readonly Color Mint=new(.64f,.93f,.82f), Cream=new(1,.91f,.74f);
     public Shader tubeShader, surfaceShader;
     public AudioClip buzz, click, knock, glass, scrape, joint, breath, step, scream;
     public bool Solved => mode == Mode.Cleared;
@@ -79,7 +84,7 @@ public sealed class TVAnomaly : MonoBehaviour
     void Start()
     {
         player=FindFirstObjectByType<PlayerMovement>();
-        if(!player || !office || !television || !entry || !reward || !tubeShader || !surfaceShader)
+        if(!player || !office || !television || !entry || !receiverModel || !reward || !tubeShader || !surfaceShader)
         {
             Debug.LogError("TV anomaly references are missing.",this);
             enabled=false;return;
@@ -117,7 +122,7 @@ public sealed class TVAnomaly : MonoBehaviour
     {
         if(feed!=null)return;
         feed=new RoomSignal(feedTemplate ? feedTemplate : office,art);
-        actor=new Receiver(art,visuals.transform,screen);
+        actor=new Receiver(art,visuals.transform,screen,receiverModel);
         tube.mainTexture=feed.picture;
         feed.Capture();
         tube.SetFloat("_Static",0);
@@ -133,6 +138,7 @@ public sealed class TVAnomaly : MonoBehaviour
         focused=true;
         cam.nearClipPlane=.025f;
         Begin();
+        settle=.38f;
     }
 
     void Restore()
@@ -144,8 +150,62 @@ public sealed class TVAnomaly : MonoBehaviour
         focused=false;
     }
 
+    const float RetryDelay=.45f;
+    GameObject gameOver, retryHint;
+
+    // The prompt and input share one delay. Keep the overlay on the player's camera.
+    void ShowGameOver()
+    {
+        if(!gameOver)
+        {
+            gameOver=new GameObject("TV game over",typeof(Canvas),typeof(CanvasScaler));
+            gameOver.transform.SetParent(visuals.transform,false);
+            var canvas=gameOver.GetComponent<Canvas>();
+            canvas.renderMode=RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera=cam;
+            canvas.planeDistance=.04f;
+            canvas.sortingOrder=200;
+            var scaler=gameOver.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution=new Vector2(1280,720);
+            scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
+            var font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            RectTransform RectAt(Transform parent,string name,float x,float y,float w,float h)
+            {
+                var rect=(RectTransform)new GameObject(name,typeof(RectTransform)).transform;
+                rect.SetParent(parent,false);
+                rect.anchoredPosition=new Vector2(x,y);
+                rect.sizeDelta=new Vector2(w,h);
+                return rect;
+            }
+            void Write(Transform parent,string value,float y,int size,Color tint)
+            {
+                var line=RectAt(parent,value,0,y,600,72).gameObject.AddComponent<Text>();
+                line.font=font;
+                line.fontStyle=FontStyle.Bold;
+                line.fontSize=size;
+                line.alignment=TextAnchor.MiddleCenter;
+                line.color=tint;
+                line.text=value;
+                line.raycastTarget=false;
+            }
+            var backdrop=RectAt(gameOver.transform,"Blackout",0,0,0,0);
+            backdrop.anchorMin=Vector2.zero;
+            backdrop.anchorMax=Vector2.one;
+            var black=backdrop.gameObject.AddComponent<Image>();
+            black.color=Color.black;
+            black.raycastTarget=false;
+            Write(backdrop,"GAME OVER",28,40,Cream);
+            retryHint=RectAt(backdrop,"Retry",0,-38,480,60).gameObject;
+            Write(retryHint.transform,"D-pad Down   /   Retry",0,24,Mint);
+        }
+        gameOver.SetActive(true);
+        retryHint.SetActive(false);
+    }
+
     void Begin()
     {
+        if(gameOver)gameOver.SetActive(false);
         effects.Stop();actor.Hide();
         round=0;
         tube.SetFloat("_Broken",0);
@@ -206,7 +266,8 @@ public sealed class TVAnomaly : MonoBehaviour
         if(Time.timeScale<=0 || !player)return;
         V p=player.transform.position;
         float dt=Time.deltaTime;
-        elapsed+=dt;
+        if(settle>0)settle=Mathf.Max(0,settle-dt);
+        else elapsed+=dt;
         press=Mathf.Max(0,press-dt);
         atDoor=!entryOpen && V.Distance(p,doorway)<2.1f;
         atReward=!cleared && V.Distance(p,reward.transform.position)<3;
@@ -259,14 +320,16 @@ public sealed class TVAnomaly : MonoBehaviour
             case Mode.Escape:
                 if(Crossed(.21f))Cue(scrape,.8f);
                 if(Crossed(1.7f)||Crossed(2.17f))Cue(joint);
-                if(Crossed(3.2f))Cue(breath);
-                if(Crossed(4.76f)||Crossed(5.04f)||Crossed(5.31f))Cue(step);
+                if(Crossed(3.2f))Cue(breath,.55f);
+                if(Crossed(4.76f)||Crossed(5.04f)||Crossed(5.31f))Cue(step,.7f);
                 if(Crossed(5.10f))Cue(scream);
                 actor.Emerge(elapsed,AttackTarget());
-                if(elapsed>=5.67f){mode=Mode.Dead;elapsed=0;}
+                if(elapsed>=5.67f){mode=Mode.Dead;elapsed=0;ShowGameOver();}
                 break;
             case Mode.Dead:
-                if(elapsed>.45f && pad!=null && pad.dpad.down.wasPressedThisFrame)Begin();
+                if(elapsed<=RetryDelay)break;
+                retryHint.SetActive(true);
+                if(pad!=null && pad.dpad.down.wasPressedThisFrame)Begin();
                 break;
         }
     }
@@ -281,32 +344,85 @@ public sealed class TVAnomaly : MonoBehaviour
     void LateUpdate()
     {
         if(!knob)return;
-        knob.localRotation=Quaternion.Euler(0,0,-dial*60)*Quaternion.Euler(90,0,0);
+        dialAngle=Mathf.MoveTowardsAngle(dialAngle,dial*60,Time.deltaTime*680);
+        knob.localRotation=Quaternion.Euler(0,0,-dialAngle)*Quaternion.Euler(90,0,0);
         knob.position=television.position+new V(.338f,.245f,-.209f+.009f*press/.14f);
+        glow.intensity=mode==Mode.Snow?.82f:mode==Mode.Behind?.18f:mode==Mode.Escape?.68f:.42f;
         if(!focused)return;
         bool broken=mode==Mode.Escape || mode==Mode.Dead;
-        float pull=broken?Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.84f)):0;
+        float pull=broken ? .24f*Mathf.SmoothStep(0,1,elapsed/.82f)
+            +.76f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.39f,3.84f,elapsed)) : 0;
         V close=screen+new V(.042f,0,-.567f);
         V end=AttackTarget();
         if(mode==Mode.Dead)pull=1;
-        lens.position=V.Lerp(close,end,pull);
+        float weight=Mathf.SmoothStep(1,0,settle/.38f);
+        lens.localPosition=oldPosition;
+        lens.localRotation=oldRotation;
+        var from=lens.rotation;
+        lens.position=V.Lerp(lens.position,V.Lerp(close,end,pull),weight);
         float rise=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.65f,4.88f,elapsed));
-        var aim=V.Lerp(close+V.forward,screen+V.up*(.09f+rise*1.22f),pull);
+        var aim=V.Lerp(screen+V.right*.042f,screen+V.up*(.04f+rise*1.05f),pull);
+        if(broken)aim.z-=.56f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.98f,3.14f,elapsed));
         if(broken) aim=V.Lerp(aim,end+new V(0,0,.55f),Mathf.InverseLerp(4.7f,5.45f,elapsed));
-        lens.rotation=Quaternion.LookRotation(aim-lens.position);
-        cam.fieldOfView=Mathf.Lerp(Mathf.Max(49,2*Mathf.Rad2Deg*Mathf.Atan(.46f/(.567f*cam.aspect))),73,pull);
+        lens.rotation=Quaternion.Slerp(from,Quaternion.LookRotation(aim-V.Lerp(close,end,pull)),weight);
+        float framing=Mathf.Max(49,2*Mathf.Rad2Deg*Mathf.Atan(.46f/(.567f*cam.aspect)));
+        cam.fieldOfView=Mathf.Lerp(oldFov,Mathf.Lerp(framing,63+10*Mathf.InverseLerp(4.72f,5.47f,elapsed),pull),weight);
         glow.color=broken?new Color(1,.33f,.19f):new Color(.6f,.88f,.78f);
+    }
+
+    static void Panel(Rect r,Color tint)
+    {
+        var prior=GUI.color;
+        GUI.color=tint;
+        GUI.DrawTexture(r,Texture2D.whiteTexture);
+        GUI.color=prior;
     }
 
     void OnGUI()
     {
-        if(!player || Time.timeScale<=0)return;
+        if(mode==Mode.Dead || !player || Time.timeScale<=0 || Event.current.type!=EventType.Repaint || settle>0)return;
         float w=Screen.width,h=Screen.height;
-        if(mode==Mode.Dead)GUI.DrawTexture(new Rect(0,0,w,h),Texture2D.blackTexture);
+        float u=Mathf.Min(h/720f,w/950f);
+        caption??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
+        void Label(float x,float y,float width,float size,string text,Color color)
+        {
+            caption.normal.textColor=color;
+            caption.fontSize=Mathf.RoundToInt(size*u);
+            GUI.Label(new Rect(w*.5f+x*u,y,width*u,40*u),text,caption);
+        }
+        float y=h-59*u;
+        var dark=new Color(.025f,.037f,.036f,.96f);
+        if(mode==Mode.Study || mode==Mode.Count)
+        {
+            bool studyTime=mode==Mode.Study;
+            float fraction=Mathf.Clamp01(1-elapsed/study[round]);
+            Panel(new Rect(w*.5f-290*u,y,580*u,42*u),dark);
+            Label(-285,y,135,17,$"ROUND  {round+1} / 3",Mint);
+            Panel(new Rect(w*.5f-149*u,y+9*u,1,22*u),Mint);
+            if(studyTime)
+            {
+                Label(-145,y,348,18,"Memorise the room",Cream);
+                Label(203,y,83,21,$"{Mathf.CeilToInt(study[round]*fraction):00} s",fraction<.26f?new Color(1,.58f,.38f):Mint);
+                Panel(new Rect(w*.5f-290*u,y+41*u,580*u*fraction,3*u),Mint);
+            }
+            else
+            {
+                // Anchor the tuning scale to the physical dial at every aspect ratio.
+                for(int n=0;n<6;n++)
+                {
+                    float a=n*Mathf.PI/3;
+                    var mark=cam.WorldToScreenPoint(knob.position+new V(Mathf.Sin(a)*.039f,Mathf.Cos(a)*.039f,-.009f));
+                    float x=mark.x,yMark=h-mark.y;
+                    Panel(new Rect(x-9*u,yMark-10*u,18*u,20*u),dark);
+                    Label((x-w*.5f)/u-10,yMark-20*u,20,16,n.ToString(),n==dial?Mint:Cream);
+                }
+                Label(-145,y,196,17,"D-pad L / R    Changes",Cream);
+                Label(51,y,46,25,dial.ToString(),Mint);
+                Label(97,y,190,17,"X / Square    Confirm",Cream);
+            }
+            return;
+        }
         string msg=mode switch {
-            Mode.Dead=>"GAME OVER     •     D-pad Down to retry",
-            Mode.Study=>$"ROUND {round+1} / 3     STUDY     {Mathf.CeilToInt(study[round]-elapsed):00}",
-            Mode.Count=>$"D-pad Left / Right     ANOMALIES   {dial}     X / Square to confirm",
             Mode.Cleared when elapsed<4 && near=>"Musical chairs unlocked",
             Mode.Idle when near=>"X / Square    Watch for changes",
             _ when !focused && atReward=>"Locked    •    Solve the TV puzzle",
@@ -314,13 +430,8 @@ public sealed class TVAnomaly : MonoBehaviour
             _=>null
         };
         if(msg==null)return;
-        var style=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,
-            fontSize=Mathf.RoundToInt(Mathf.Min(h*.03f,w*.024f))};
-        style.normal.textColor=new Color(1,.91f,.72f);
-        var rect=new Rect(0,h*(mode==Mode.Dead?.46f:.915f),w,h*.073f);
-        var color=GUI.color;GUI.color=new Color(.025f,.015f,.012f,.94f);
-        GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=color;
-        GUI.Label(rect,msg,style);
+        Panel(new Rect(w*.5f-180*u,y,360*u,40*u),dark);
+        Label(-180,y,360,18,msg,Cream);
     }
 
     void OnDisable()
@@ -337,4 +448,3 @@ public sealed class TVAnomaly : MonoBehaviour
         if(visuals)Destroy(visuals);
     }
 }
-
