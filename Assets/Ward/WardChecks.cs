@@ -6,12 +6,21 @@ using UnityEditor;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
-public sealed class WardChecks:MonoBehaviour {
+public sealed partial class WardChecks:MonoBehaviour {
     const string key="GP.WardTest";
     [MenuItem("Tools/Test Ward Progress")]
-    static void Run(){
+    static void Run()=>StartCheck(false);
+    [MenuItem("Tools/Test Ward Escape")]
+    static void RunEscape()=>StartCheck(true);
+    [MenuItem("Tools/Test TV Door")]
+    static void RunOffice()=>StartCheck(false,true);
+    [MenuItem("Tools/Test Visiting Room")]
+    static void RunVisit()=>StartCheck(false,false,true);
+    static void StartCheck(bool escape,bool office=false,bool visit=false){
         if(EditorApplication.isPlayingOrWillChangePlaymode||!Object.FindFirstObjectByType<WardProgress>())return;
-        SessionState.SetBool(key,true);EditorApplication.isPlaying=true;
+        SessionState.SetBool(key+".visit",visit);
+        SessionState.SetBool(key+".office",office);
+        SessionState.SetBool(key+".escape",escape);SessionState.SetBool(key,true);EditorApplication.isPlaying=true;
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot(){
@@ -31,9 +40,11 @@ public sealed class WardChecks:MonoBehaviour {
     void Call(object o,string name,params object[] args)=>o.GetType().GetMethod(name,flags).Invoke(o,args);
     int failures;
     void Check(bool ok,string s){if(!ok){failures++;Debug.LogError("WARD FAIL "+s);}}
-    void OnDestroy(){if(pad!=null&&pad.added)InputSystem.RemoveDevice(pad);}
+    void OnDestroy(){InputSystem.onAfterUpdate-=Drive;if(pad!=null&&pad.added)InputSystem.RemoveDevice(pad);}
     IEnumerator Start(){
-        var test=Test();
+        var test=SessionState.GetBool(key+".visit",false)?TestVisit():
+            SessionState.GetBool(key+".office",false)?TestOffice():
+            SessionState.GetBool(key+".escape",false)?TestEscape():Test();
         while(true){
             bool more;
             try{more=test.MoveNext();}
@@ -43,6 +54,146 @@ public sealed class WardChecks:MonoBehaviour {
         }
         Time.timeScale=1;EditorApplication.isPlaying=false;
     }
+    IEnumerator TestOffice(){
+        yield return null;
+        var tv=FindFirstObjectByType<TVAnomaly>();
+        var player=FindFirstObjectByType<WardProgress>().player;
+        var radius=player.radius;
+        var centre=tv.entry.position+Vector3.down*.88f+Vector3.left*.53f;
+        var forward=Vector3.back;
+        pad=InputSystem.AddDevice<Gamepad>();
+        void Place(float dx){
+            player.enabled=false;
+            player.transform.SetPositionAndRotation(centre-forward*1.4f+Vector3.right*dx,Quaternion.LookRotation(forward));
+            player.enabled=true;
+            Physics.SyncTransforms();
+        }
+        float Depth()=>Vector3.Dot(player.bounds.center-centre,forward);
+        Place(0);
+        yield return new WaitForSeconds(.25f);
+        for(int i=0;i<26;i++)player.Move(forward*.08f);
+        Check(Depth()<-.2f && player.radius==radius,"office closed door");
+        Place(0);
+        yield return null;
+        yield return Press(GamepadButton.West);
+        yield return new WaitForSeconds(1);
+        Check((bool)Get(tv,"entryOpen"),"office opened");
+        InputSystem.onAfterUpdate+=Drive;
+        foreach(float dx in new[]{0f,-.16f,.16f}){
+            Place(dx);
+            yield return new WaitForSeconds(.15f);
+            controls=new GamepadState{leftStick=Vector2.up};
+            float end=Time.realtimeSinceStartup+1.5f;
+            while(Depth()<1.95f && Time.realtimeSinceStartup<end)yield return null;
+            controls=default;
+            yield return null;
+            Debug.Log($"OFFICE x={dx} inside {player.bounds.center:F3} radius={player.radius}");
+            Check(Depth()>1.8f && player.radius==radius,"office in "+dx);
+            controls=new GamepadState{leftStick=Vector2.down};
+            end=Time.realtimeSinceStartup+1.5f;
+            while(Depth()>-1.3f && Time.realtimeSinceStartup<end)yield return null;
+            controls=default;
+            yield return null;
+            Debug.Log($"OFFICE x={dx} outside {player.bounds.center:F3} radius={player.radius}");
+            Check(Depth()<-1.1f && player.radius==radius,"office out "+dx);
+        }
+        InputSystem.onAfterUpdate-=Drive;
+        Debug.Log("OFFICE finished failures="+failures);
+    }
+    GamepadState controls;
+    void Drive(){
+        if(InputState.currentUpdateType!=InputUpdateType.Dynamic)return;
+        pad.MakeCurrent();
+        InputState.Change(pad,controls);
+    }
+
+    // Start at the entrance, then use the normal player controller and colliders.
+    IEnumerator TestEscape(){
+        yield return null;
+        var ward=FindFirstObjectByType<WardProgress>();
+        var escape=(WardEscape)Get(ward,"escape");
+        var ring=(WardKeyRing)Get(ward,"keyRing");
+        var door=(Transform)Get(escape,"entrance");
+        var player=ward.player;
+        var movement=player.GetComponent<PlayerMovement>();
+        var camera=player.GetComponentInChildren<Camera>();
+        float fov=camera.fieldOfView, near=camera.nearClipPlane;
+        float Z()=>door.InverseTransformPoint(player.bounds.center).z;
+        string Stage()=>Get(escape,"stage").ToString();
+        if((bool)Get(escape,"opening")){
+            Debug.LogError("Disable Start With Escape Doors Open before testing locks.");
+            yield break;
+        }
+        float height=player.transform.position.y-player.bounds.min.y;
+        player.enabled=false;
+        player.transform.SetPositionAndRotation(door.TransformPoint(0,height+.04f,-1.45f),door.rotation);
+        player.enabled=true;
+        pad=InputSystem.AddDevice<Gamepad>();
+        yield return Press(GamepadButton.Select);
+        Check(ring.IsOpen,"View opens collection");
+        yield return Press(GamepadButton.Select);
+        Check(!ring.IsOpen,"View closes collection");
+        yield return Press(GamepadButton.West);
+        Check((int)Get(escape,"slot")==-1 && (bool)Get(escape,"near"),"locked entrance");
+        ring.GiveAllForTesting();
+        yield return Press(GamepadButton.West);
+        Check(!movement.enabled,"inspect lock");
+        yield return Press(GamepadButton.East);
+        Check(movement.enabled && (int)Get(escape,"slot")==-1,"cancel lock");
+        yield return Press(GamepadButton.West);
+        InputSystem.onAfterUpdate+=Drive;
+        float limit=Time.realtimeSinceStartup+65;
+        while((int)Get(escape,"slot")>=0 && Time.realtimeSinceStartup<limit){
+            controls=new GamepadState{
+                leftStick=-((Vector2)Get(escape,"offset")).normalized,
+                rightTrigger=1, rightStick=Vector2.right
+            };
+            yield return null;
+        }
+        controls=default;
+        InputSystem.onAfterUpdate-=Drive;
+        yield return null;
+        Check((int)Get(escape,"remaining")==0 && movement.enabled,"all locks released");
+        Debug.Log("ESCAPE locks complete, failures="+failures);
+        yield return Press(GamepadButton.West);
+        if(!(bool)Get(escape,"opening")){Check(false,"open doors");yield break;}
+
+        // Stop after the reveal to force a catch. Sprint and jump on the retry.
+        InputSystem.onAfterUpdate+=Drive;
+        bool caught=false, retry=false, ambush=false;
+        int rail=0;
+        limit=Time.realtimeSinceStartup+30;
+        while(!(bool)Get(escape,"escaped") && Time.realtimeSinceStartup<limit){
+            string stage=Stage();
+            float z=Z();
+            ambush|=stage=="Ambush";
+            caught|=stage=="Caught";
+            if(caught && !retry && stage=="Yard"){
+                Check(z<3 && movement.enabled && Mathf.Approximately(camera.fieldOfView,fov)
+                    && Mathf.Approximately(camera.nearClipPlane,near),"capture recovery");
+                retry=true;
+                Debug.Log("ESCAPE retry at "+z);
+            }
+            controls=default;
+            if((!ambush || retry) && (stage=="Doors" || stage=="Slam" || stage=="Yard" || stage=="Gate")){
+                controls.leftStick=Vector2.up;
+                if(!movement.Sprinting)controls=controls.WithButton(GamepadButton.LeftStick);
+                if(rail<WardCourtyard.Hurdles.Length && WardCourtyard.Hurdles[rail]-z<2.6f){
+                    controls=controls.WithButton(GamepadButton.South);
+                    rail++;
+                }
+                if((bool)Get(escape,"gatePrompt"))controls=controls.WithButton(GamepadButton.West);
+            }
+            yield return null;
+        }
+        InputSystem.onAfterUpdate-=Drive;
+        Check(ambush && retry && rail==2 && (bool)Get(escape,"escaped"),"escape at "+Stage()+" z="+Z()+" jumps="+rail);
+        yield return new WaitForSecondsRealtime(1.3f);
+        yield return Press(GamepadButton.East);
+        Check(Stage()=="Returned" && Z()<0 && movement.enabled && Mathf.Approximately(camera.fieldOfView,fov),"return to ward");
+        Debug.Log("ESCAPE finished failures="+failures);
+    }
+
     IEnumerator Test(){
         yield return null;
         pad=InputSystem.AddDevice<Gamepad>();pad.MakeCurrent();

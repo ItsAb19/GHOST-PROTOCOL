@@ -224,10 +224,12 @@ internal sealed partial class WardEscape
         FitHardware();
         for(int row=0;row<2;row++){
             float y=1.48f-row*.84f;
-            for(int col=0;col<4;col++){
+            int count=row==0?4:WardKeyRing.keys.Length-4;
+            float pitch=1.3f/(count-1);
+            for(int col=0;col<count;col++){
                 int i=row*4+col;
                 var k=WardKeyRing.keys[i];
-                Padlock(i,k.name,k.color,(col-1.5f)*.39f,y,false);
+                Padlock(i,k.name,k.color,(col-(count-1)*.5f)*pitch,y,false);
             }
         }
         Padlock(shackles.Length-1,"Brass",WardKeyRing.brass,0,1.04f,true);
@@ -773,7 +775,7 @@ internal sealed partial class WardEscape
         string name=brass?"Brass":WardKeyRing.keys[slot].name;
         string hint=Unlocked?"Unlocked":focus<1?"Inspecting lock":
             !aligned?"Left stick   /   Guide the tip into the keyhole":
-            !seated?"Squeeze R2   /   Push the key in":"Right stick   /   Push right to turn";
+            !seated?(WardKeyRing.PlayStation?"R2":"RT")+"   /   Push the key in":"Right stick   /   Push right to turn";
         float x=w*.5f-242*s,y=h-115*s;
         WardProgress.Fill(new Rect(x,y,484*s,91*s),new Color(.024f,.026f,.03f,.92f));
         caption.fontSize=Mathf.RoundToInt(16*s);
@@ -783,7 +785,7 @@ internal sealed partial class WardEscape
         caption.fontSize=Mathf.RoundToInt(19*s);
         GUI.Label(new Rect(x,y+34*s,484*s,30*s),hint,caption);
         caption.fontSize=Mathf.RoundToInt(13*s);
-        GUI.Label(new Rect(x,y+62*s,484*s,24*s),"Circle   /   Back",caption);
+        GUI.Label(new Rect(x,y+62*s,484*s,24*s),(WardKeyRing.PlayStation?"Circle":"B")+"   /   Back",caption);
         float progress=Unlocked?1:seated ? .65f+turn*.35f:aligned ? .33f+depth*.32f:0;
         WardProgress.Fill(new Rect(x,y,484*s*progress,3*s),tint);
     }
@@ -798,6 +800,8 @@ internal sealed partial class WardEscape
         caption ??=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
         float w=Screen.width,h=Screen.height;
         float s=Mathf.Min(w/700f,h/780f);
+        bool sony=WardKeyRing.PlayStation;
+        string interact=sony?"Square":"X";
         if(caught)DrawPounce(w,h,s);
         else if(chasing){
             caption.fontSize=Mathf.RoundToInt(18*s);
@@ -806,8 +810,10 @@ internal sealed partial class WardEscape
             WardProgress.Fill(banner,new Color(.04f,.008f,.008f,.88f));
             bool takeoff=needsJump && railDistance<(movement.Sprinting?3.35f:1.87f);
             if(takeoff)caption.normal.textColor=new Color(1,.78f,.29f);
-            GUI.Label(banner,takeoff?"Cross (×)   /   JUMP NOW":needsJump?
-                "Barrier ahead    /    Cross (×) to jump":"RUN TO THE GATE     /     L3 to sprint",caption);
+            string jump=sony?"Cross (×)":"A";
+            GUI.Label(banner,takeoff?jump+"   /   JUMP NOW":needsJump?
+                "Barrier ahead    /    "+jump+" to jump":
+                movement.Sprinting?"RUN TO THE GATE":"RUN   /   Click left stick to sprint",caption);
         }
         else if(slot>=0)DrawInsertion(w,h);
         else if(escaped){
@@ -818,15 +824,15 @@ internal sealed partial class WardEscape
                 caption.normal.textColor=WardKeyRing.brass;
                 GUI.Label(new Rect(0,h*.5f-60*s,w,64*s),"YOU ESCAPED",caption);
                 caption.fontSize=Mathf.RoundToInt(17*s);
-                if(t>1.2f)GUI.Label(new Rect(0,h*.5f+16*s,w,36*s),"Circle   /   Return to the ward",caption);
+                if(t>1.2f)GUI.Label(new Rect(0,h*.5f+16*s,w,36*s),(sony?"Circle":"B")+"   /   Return to the ward",caption);
             }
         }else{
             caption.fontSize=Mathf.RoundToInt(17*s);
             caption.normal.textColor=WardKeyRing.brass;
             var rect=new Rect(w*.5f-214*s,h*.73f,428*s,40*s);
             WardProgress.Fill(rect,new Color(.04f,.03f,.03f,.94f));
-            GUI.Label(rect,gatePrompt?"Square   /   Open gate":remaining==0?(hardwareDropped && Time.time>=releaseAt+.65f?"Square   /   Open double doors":"Releasing chains"):canInsert?"Square   /   Insert keys":
-                "Exit locked   /   "+remaining+(remaining==1?" key missing":" keys missing")+"   /   Touchpad for keys",caption);
+            GUI.Label(rect,gatePrompt?interact+"   /   Open gate":remaining==0?(hardwareDropped && Time.time>=releaseAt+.65f?interact+"   /   Open double doors":"Releasing chains"):canInsert?interact+"   /   Insert keys":
+                "Exit locked   /   "+remaining+(remaining==1?" key missing":" keys missing")+"   /   "+WardKeyRing.CollectionButton+" for keys",caption);
         }
         GUI.depth=depth;
         return caught || escaped || slot>=0;

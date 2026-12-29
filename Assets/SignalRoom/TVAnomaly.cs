@@ -46,6 +46,31 @@ public sealed class TVAnomaly : MonoBehaviour
     Light glow;
     GameObject visuals;
     bool Interact => Gamepad.current?.buttonWest.wasPressedThisFrame==true;
+    CharacterController capsule;
+    V doorway;
+    float originalRadius;
+    bool passing;
+
+    // Leave room for the controller skin between the jamb and the open door handle.
+    void UpdateClearance(V position)
+    {
+        var d=position-doorway;
+        float margin=passing ? .2f : 0;
+        bool inside=Mathf.Abs(d.x)<.85f+margin && Mathf.Abs(d.y)<1f
+            && d.z> -1.55f-margin && d.z<.82f+margin;
+        if(!inside){RestoreClearance();return;}
+        if(passing || capsule.radius<=.4f)return;
+        originalRadius=capsule.radius;
+        capsule.radius=.4f;
+        passing=true;
+    }
+
+    void RestoreClearance()
+    {
+        if(passing && capsule) capsule.radius=originalRadius;
+        passing=false;
+    }
+
     void Awake()
     {
         // Only this instance is gated. An ordinary corridor key cannot bypass it.
@@ -63,6 +88,8 @@ public sealed class TVAnomaly : MonoBehaviour
         lens=cam.transform;
         playerBody=player.GetComponent<Renderer>();
         closed=entry.rotation;
+        capsule=player.GetComponent<CharacterController>();
+        doorway=entry.position+V.down*.88f+V.left*.53f;
         art=new SignalArt(surfaceShader);
         visuals=new GameObject("Office A • signal effects");
         var parent=visuals.transform;
@@ -181,7 +208,7 @@ public sealed class TVAnomaly : MonoBehaviour
         float dt=Time.deltaTime;
         elapsed+=dt;
         press=Mathf.Max(0,press-dt);
-        atDoor=!entryOpen && V.Distance(p,entry.position+V.down*.88f+V.left*.53f)<2.1f;
+        atDoor=!entryOpen && V.Distance(p,doorway)<2.1f;
         atReward=!cleared && V.Distance(p,reward.transform.position)<3;
         near=p.z<screen.z-.45f && p.z>screen.z-2.36f && Mathf.Abs(p.x-screen.x)<1.05f
             && Mathf.Abs(p.y-screen.y)<1.15f;
@@ -191,6 +218,7 @@ public sealed class TVAnomaly : MonoBehaviour
             doorAngle=Mathf.MoveTowards(doorAngle,94,dt*110);
             entry.rotation=Quaternion.AngleAxis(-doorAngle,V.up)*closed;
         }
+        if(doorAngle>=70f)UpdateClearance(p);
         if(V.Distance(p,screen)<6.5f)Prepare();
         if(mode==Mode.Idle)
         {
@@ -297,6 +325,7 @@ public sealed class TVAnomaly : MonoBehaviour
 
     void OnDisable()
     {
+        RestoreClearance();
         Restore();
         if(hum)hum.Stop();
         if(effects)effects.Stop();

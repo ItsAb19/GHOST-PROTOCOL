@@ -120,7 +120,11 @@ public sealed class KeyChecks:MonoBehaviour {
             Check(reached,trial.name+" accessible route "+seen.Count);
             if(!reached){Move(point+Vector3.up*1.04f);eye.LookAt(point);}
             yield return null;yield return Press(GamepadButton.West);
-            yield return new WaitForSeconds(.78f);
+            // The victory animation releases the door and records the key on Explode.
+            float deadline=Time.realtimeSinceStartup+h.explosionDelay+2f;
+            while(h.state==SeveredHunt.Phase.Victory && Time.realtimeSinceStartup<deadline)
+                yield return null;
+            Check(h.state==SeveredHunt.Phase.Idle,trial.name+" victory finished");
             Check(h.Count==++run&&room.cleared&&!room.locked&&!g.seal.enabled&&g.stains!=null,trial.name+" win");
             Move(t.position-t.forward);yield return null;Move(t.position+t.forward);yield return null;
             Check(!room.locked&&h.active==null,trial.name+" revisit");

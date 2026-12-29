@@ -39,6 +39,7 @@ public sealed class WardProgress : MonoBehaviour
     [Range(0,1)] public float volume=.54f;
     public float closeSeconds=.16f;
     static WardProgress current;
+    VisitingRoom visiting;
     readonly WardEscape escape = new WardEscape();
     void Start(){
         escape.Install(this);
@@ -76,7 +77,7 @@ public sealed class WardProgress : MonoBehaviour
     static void GrantKeys(){
         if(!CanGrantKeys())return;
         current.keyRing.GiveAllForTesting();
-        Debug.Log("All eight puzzle keys and the assembled brass key granted for this scene. Press Square at the main entrance to insert the keys. Press Square again after unlocking all nine.",current);
+        Debug.Log("All nine puzzle keys and the assembled brass key granted for this scene. Press Square at the main entrance to insert the keys. Press Square again after unlocking all ten.",current);
     }
 #endif
     readonly WardKeyRing keyRing = new WardKeyRing();
@@ -108,6 +109,11 @@ public sealed class WardProgress : MonoBehaviour
     void Awake(){
         current=this;hunt=GetComponent<SeveredHunt>();
         if(!retry)wins.Clear();
+        if(GameObject.Find("VisitRoom_floor")){
+            visiting=gameObject.AddComponent<VisitingRoom>();
+            rooms=rooms.Append(new Room{id="visiting",floor="First Floor",puzzle=visiting,
+                exits=System.Array.Empty<Gate>()}).ToArray();
+        }
         KeyPickup.hasKey=retry&&hadKey;
         retry=false;
         floors=rooms.Select(r=>r.floor).Distinct().ToArray();
@@ -162,7 +168,7 @@ public sealed class WardProgress : MonoBehaviour
     void Update(){
         if(eye && offset!=Vector3.zero){eye.localPosition-=offset;offset=Vector3.zero;}
         bool visible=CanShowHud;
-        keyRing.UpdateInput(visible);
+        keyRing.UpdateInput(visible && !(visiting && visiting.Busy));
         escape.Tick(this,eye,keyRing,wins,hunt,visible);
     }
     void LateUpdate(){
@@ -288,7 +294,7 @@ public sealed class WardProgress : MonoBehaviour
     }
     internal static void Fill(Rect rect,Color color){GUI.color=color;GUI.DrawTexture(rect,Texture2D.whiteTexture);GUI.color=Color.white;}
     void OnGUI(){
-        if(escape.Draw() || !CanShowHud)return;
+        if((visiting && visiting.Busy) || escape.Draw() || !CanShowHud)return;
         if(title==null){
             title=new GUIStyle(GUI.skin.label){fontSize=13,fontStyle=FontStyle.Bold};
             label=new GUIStyle(GUI.skin.label){fontSize=15};

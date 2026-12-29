@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
 
 // The room win set also owns the keys, so exam retries restore both together.
@@ -13,7 +14,8 @@ internal sealed class WardKeyRing
         ("exam","Classroom Exam","Yellow",new Color32(255,233,81,255)),
         ("morgue","Morgue","Violet",new Color32(181,132,255,255)),
         ("signal","TV Anomaly","Cyan",new Color32(76,229,234,255)),
-        ("chairs","Musical Chairs","Pink",new Color32(255,133,195,255))
+        ("chairs","Musical Chairs","Pink",new Color32(255,133,195,255)),
+        ("visiting","Visiting Room","White",new Color32(241,244,243,255))
     };
     internal static readonly Color brass = new Color32(241,193,108,255);
     static readonly Color paper = new Color32(240,234,218,255);
@@ -30,13 +32,18 @@ internal sealed class WardKeyRing
 #if UNITY_EDITOR
     internal void GiveAllForTesting() => testKeys=true;
 #endif
+    internal static bool PlayStation => Gamepad.current is DualShockGamepad;
+    internal static string CollectionButton => PlayStation ? "Touchpad" : "View/Select";
+
     public void UpdateInput(bool visible)
     {
-        if(!visible || !(UnityEngine.InputSystem.Gamepad.current is DualShockGamepad pad)){
+        var pad=Gamepad.current;
+        if(!visible || pad==null){
             open=false;
             return;
         }
-        if(pad.touchpadButton.wasPressedThisFrame)open=!open;
+        var button=pad is DualShockGamepad sony ? sony.touchpadButton : pad.selectButton;
+        if(button?.wasPressedThisFrame==true)open=!open;
     }
 
     int latest;
@@ -120,7 +127,7 @@ internal sealed class WardKeyRing
             WardProgress.Fill(new Rect(x,y,280,height),new Color(.037f,.028f,.028f,.82f));
             WardProgress.Fill(new Rect(x,y,3,height),brass);
             Write(x+15,y+3,145,"COLLECTION",brass,13);
-            Write(x+145,y+3,120,"Press Touchpad",paper,13,true);
+            Write(x+145,y+3,120,"Press "+CollectionButton,paper,13,true);
             Write(x+15,y+29,145,"Puzzle keys",paper,15);
             Write(x+145,y+29,120,total,paper,15,true);
             if(hunt){
@@ -137,12 +144,12 @@ internal sealed class WardKeyRing
             return;
         }
 
-        float s=Mathf.Min(Screen.width/792f,Screen.height/600f,2f);
+        float s=Mathf.Min(Screen.width/792f,Screen.height/674f,2f);
         GUI.matrix=Matrix4x4.Scale(new Vector3(s,s,1));
         float w=Screen.width/s,h=Screen.height/s;
         WardProgress.Fill(new Rect(0,0,w,h),new Color(0,0,0,.6f));
-        GUI.BeginGroup(new Rect(24,23,744,554));
-        WardProgress.Fill(new Rect(0,0,744,554),ink);
+        GUI.BeginGroup(new Rect(24,23,744,627));
+        WardProgress.Fill(new Rect(0,0,744,627),ink);
         WardProgress.Fill(new Rect(0,0,744,4),brass);
         Write(26,22,410,"KEY COLLECTION",paper,23);
         Write(444,22,274,total+"   PUZZLE KEYS",brass,16,true);
@@ -158,12 +165,12 @@ internal sealed class WardKeyRing
             Write(l+245,top+6,82,owned?"FOUND":"MISSING",owned?k.color:muted,13,true);
         }
         if(hunt){
-            WardProgress.Fill(new Rect(26,374,692,1),muted);
-            Write(28,401,290,"BRASS KEY",brass,20);
-            Write(28,435,290,BrassReady(hunt)?"Assembled":hunt.Count+" / "+hunt.Total+" fragments",paper,17);
-            Pieces(hunt,356,388,1);
+            WardProgress.Fill(new Rect(26,447,692,1),muted);
+            Write(28,474,290,"BRASS KEY",brass,20);
+            Write(28,508,290,BrassReady(hunt)?"Assembled":hunt.Count+" / "+hunt.Total+" fragments",paper,17);
+            Pieces(hunt,356,461,1);
         }
-        Write(26,503,692,"Press Touchpad to close",muted,15,true);
+        Write(26,576,692,"Press "+CollectionButton+" to close",muted,15,true);
         GUI.EndGroup();
         GUI.matrix=Matrix4x4.Scale(new Vector3(hudScale,hudScale,1));
     }

@@ -111,7 +111,12 @@ namespace GhostSignal
             finally { stage.gameObject.SetActive(false); }
         }
 
-        public void Dispose(){picture.Release();Object.Destroy(stage.gameObject);}
+        public void Dispose()
+        {
+            // Scene unload can destroy the stage before the TV controller.
+            if(picture)picture.Release();
+            if(stage)Object.Destroy(stage.gameObject);
+        }
     }
 }
 
